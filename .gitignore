@@ -1,0 +1,13 @@
+# build output
+/bin/
+/dist/
+# runtime data — contains secrets (API keys, password hashes, tokens). Never commit.
+/data/
+*.db
+state.json*
+metrics.gob*
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

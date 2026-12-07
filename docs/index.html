@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TechRx RMM — open-source remote monitoring & management</title>
+<meta name="description" content="Self-hosted, open-source RMM + PSA for MSPs and computer repair shops: monitoring, remote access, patching, ticketing, billing and security integrations.">
+<style>
+:root{--bg:#0b0f14;--panel:#121820;--line:#243040;--text:#dde5ee;--muted:#8b9bb0;--accent:#3ba7ff;--ok:#2ecc71}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+header{padding:70px 0 46px;border-bottom:1px solid var(--line);background:radial-gradient(800px 300px at 20% 0,#13304d55,transparent)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--muted);letter-spacing:.4px}
+.dot{width:11px;height:11px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
+h1{font-size:44px;line-height:1.1;margin:18px 0 14px;max-width:760px}
+.lead{font-size:19px;color:var(--muted);max-width:720px}
+.btns{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
+.btn{display:inline-block;padding:11px 18px;border-radius:8px;border:1px solid var(--line);color:var(--text);text-decoration:none;font-weight:600}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#041423}
+section{padding:46px 0;border-bottom:1px solid var(--line)}
+h2{font-size:26px;margin:0 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.card b{display:block;margin-bottom:6px}.card p{margin:0;color:var(--muted);font-size:14.5px}
+pre{background:#070a0e;border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+ol li{margin:8px 0}.muted{color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+footer{padding:30px 0;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><span class="dot"></span>TechRx RMM</div>
+  <h1>Open-source RMM &amp; PSA for small MSPs and repair shops</h1>
+  <p class="lead">Monitor every client machine, fix it remotely, keep it patched, track the tickets and bill for the work, all from one self-hosted server. One binary, no third-party dependencies, agents for Windows, macOS and Linux.</p>
+  <div class="btns">
+    <a class="btn p" href="https://github.com/dnasty0525/techrx-rmm/releases/latest">Download latest release</a>
+    <a class="btn" href="#install">Install in 5 minutes</a>
+    <a class="btn" href="https://github.com/dnasty0525/techrx-rmm">Source on GitHub</a>
+  </div>
+</div></header>
+
+<section><div class="wrap">
+  <h2>What it does</h2>
+  <div class="grid">
+    <div class="card"><b>Monitoring &amp; alerts</b><p>Live CPU, RAM, disk and uptime history. Alert rules for resources, offline devices, AV/firewall state, backups and overdue patches, with email, chat and automatic tickets.</p></div>
+    <div class="card"><b>Remote management</b><p>Run PowerShell/bash scripts with live output, a web terminal, software installs (winget/choco/apt/brew), in-browser VNC, and RDP/SSH tunnels with no inbound ports on client networks.</p></div>
+    <div class="card"><b>Patch management</b><p>Windows Update, apt, dnf and macOS updates. Scheduled policies with auto-approval by severity, manual overrides, and compliance reports.</p></div>
+    <div class="card"><b>Security integrations</b><p>Bitdefender, Malwarebytes, Acronis, Veeam, Backblaze B2 and OPNsense connectors, built-in Defender and firewall detection, and webhooks for anything else.</p></div>
+    <div class="card"><b>Ticketing</b><p>No-login client portal, auto-tickets from alerts, SLAs, assignment, replies by email and billable time tracking.</p></div>
+    <div class="card"><b>Billing</b><p>Per-device and hourly plans, monthly invoices from real usage, sent through Stripe or PayPal with payment status synced back.</p></div>
+  </div>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Install</h2>
+  <ol>
+    <li>Get an Ubuntu 22.04/24.04 server with a public IP (x86_64 or ARM64; 1 GB RAM is enough). Any VPS works, as does Oracle Cloud's Always Free tier.</li>
+    <li>Point a DNS <b>A record</b> such as <code>rmm.yourcompany.com</code> at it, and open TCP 80 and 443 in your cloud firewall.</li>
+    <li>Run:
+<pre>curl -fsSL https://raw.githubusercontent.com/dnasty0525/techrx-rmm/main/deploy/install-server.sh | sudo bash -s rmm.yourcompany.com</pre>
+      It downloads the latest release, verifies checksums, installs the server as a service and sets up automatic HTTPS with Caddy.</li>
+    <li>Open <code>https://rmm.yourcompany.com</code>, create your admin account, and set <b>Settings › General › Public URL</b>.</li>
+    <li>Add a client, click <b>Deploy agent</b>, and run the one-line command on each machine.</li>
+  </ol>
+  <p class="muted">Re-run the same command to upgrade. Your data in <code>/opt/rmm/data</code> is kept.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Downloads</h2>
+  <table>
+    <tr><th>Component</th><th>Platforms</th></tr>
+    <tr><td>Server</td><td><a href="https://github.com/dnasty0525/techrx-rmm/releases/latest/download/rmm-server-linux-amd64">Linux x64</a> · <a href="https://github.com/dnasty0525/techrx-rmm/releases/latest/download/rmm-server-linux-arm64">Linux ARM64</a> · <a href="https://github.com/dnasty0525/techrx-rmm/releases/latest/download/rmm-server-windows-amd64.exe">Windows x64</a> (testing)</td></tr>
+    <tr><td>Agent</td><td>Windows x64/ARM64, macOS Intel/Apple Silicon, Linux x64/ARM64/ARM. Your server hosts these and generates install commands, so you rarely need them directly. <a href="https://github.com/dnasty0525/techrx-rmm/releases/latest">All files</a></td></tr>
+  </table>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Status</h2>
+  <p>Early release. The server and Linux agent have been tested end to end. The Windows and macOS agents and the vendor connectors still need wider real-world testing, so try them on a lab machine first. The agent runs commands as SYSTEM/root: keep admin accounts protected and put the console behind 2FA (Cloudflare Access, Tailscale or a VPN) until built-in 2FA lands.</p>
+  <p>Found a bug? <a href="https://github.com/dnasty0525/techrx-rmm/issues">Open an issue</a>. Found a security problem? Please report it privately; see <a href="https://github.com/dnasty0525/techrx-rmm/security/policy">SECURITY.md</a>.</p>
+</div></section>
+
+<footer><div class="wrap">TechRx RMM · open source · <a href="https://github.com/dnasty0525/techrx-rmm">github.com/dnasty0525/techrx-rmm</a></div></footer>
+</body>
+</html>

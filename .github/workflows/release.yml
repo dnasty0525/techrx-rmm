@@ -1,0 +1,31 @@
+# Push a tag like v1.0.0 and this publishes a GitHub Release with the
+# server (Linux x64/ARM64, Windows) and all seven agents plus checksums.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make test
+      - name: Build release binaries
+        run: make release VERSION=${{ github.ref_name }}
+      - name: Bundle deploy files
+        run: tar czf dist/deploy.tar.gz deploy README.md LICENSE
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/rmm-*
+            dist/SHA256SUMS
+            dist/deploy.tar.gz

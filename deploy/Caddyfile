@@ -1,0 +1,6 @@
+# Caddy obtains and renews the TLS certificate automatically and proxies
+# WebSockets (agents, terminal, VNC, tunnels) without extra config.
+rmm.example.com  # install-server.sh writes this for you {
+	encode gzip
+	reverse_proxy 127.0.0.1:8443
+}
