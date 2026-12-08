@@ -83,15 +83,20 @@ systemctl reload caddy || systemctl restart caddy
 
 # open the host firewall if one is active (cloud firewalls/security lists are separate)
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow 80,443/tcp >/dev/null; fi
-if [ -f /etc/iptables/rules.v4 ] && grep -q REJECT /etc/iptables/rules.v4 && ! iptables -C INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null; then
-  # Oracle Cloud Ubuntu images ship REJECT rules that ufw doesn't manage
-  iptables -I INPUT 6 -p tcp -m multiport --dports 80,443 -j ACCEPT
+# Oracle Cloud Ubuntu images ship an iptables REJECT rule that ufw doesn't manage.
+# The ACCEPT must sit *above* the first REJECT in INPUT to have any effect.
+REJECT_LINE=$(iptables -L INPUT --line-numbers -n 2>/dev/null | awk '$2=="REJECT"{print $1; exit}')
+if [ -n "$REJECT_LINE" ]; then
+  iptables -D INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null || true   # drop a misplaced copy
+  REJECT_LINE=$(iptables -L INPUT --line-numbers -n | awk '$2=="REJECT"{print $1; exit}')
+  iptables -I INPUT "$REJECT_LINE" -p tcp -m multiport --dports 80,443 -j ACCEPT
   command -v netfilter-persistent >/dev/null && netfilter-persistent save >/dev/null
 fi
 
 echo
 echo "TechRx RMM is running."
-echo "  1. Make sure DNS for $DOMAIN points at this server and ports 80/443 are open in your cloud firewall."
+echo "  1. Make sure DNS for $DOMAIN points at this server and ports 80/443 are open in your cloud firewall"
+echo "     (Oracle: VCN > Subnet > Security List > Ingress rule, Destination Port 80,443; also check any Network Security Group)."
 echo "  2. Open https://$DOMAIN and create the admin account."
 echo "  3. Set Settings > General > Public URL to https://$DOMAIN"
 echo "Logs: journalctl -u rmm-server -f   |   Data: /opt/rmm/data (back this up)"
