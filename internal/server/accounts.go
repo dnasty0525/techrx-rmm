@@ -658,10 +658,11 @@ func (s *Server) handleInstallCommands(w http.ResponseWriter, r *http.Request) {
 			`New-Item -ItemType Directory -Force 'C:\Program Files\RMM Agent' | Out-Null; `+
 			`Invoke-WebRequest '%s/download/agent/rmm-agent-windows-amd64.exe' -OutFile 'C:\Program Files\RMM Agent\rmm-agent.exe'; `+
 			`& 'C:\Program Files\RMM Agent\rmm-agent.exe' install -server '%s' -key '%s'"`, base, base, key),
-		"linux": fmt.Sprintf(`curl -fsSL %s/download/agent/rmm-agent-linux-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') -o /usr/local/bin/rmm-agent && `+
-			`chmod +x /usr/local/bin/rmm-agent && sudo /usr/local/bin/rmm-agent install -server %s -key %s`, base, base, key),
-		"macos": fmt.Sprintf(`sudo curl -fsSL %s/download/agent/rmm-agent-darwin-$(uname -m | sed 's/x86_64/amd64/') -o /usr/local/bin/rmm-agent && `+
-			`sudo chmod +x /usr/local/bin/rmm-agent && sudo /usr/local/bin/rmm-agent install -server %s -key %s`, base, base, key),
+		// download to /tmp (no root needed); `install` copies itself into /usr/local/bin as root
+		"linux": fmt.Sprintf(`curl -fsSL %s/download/agent/rmm-agent-linux-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/;s/armv7l/arm/;s/armv6l/arm/') -o /tmp/rmm-agent && `+
+			`chmod +x /tmp/rmm-agent && sudo /tmp/rmm-agent install -server %s -key %s`, base, base, key),
+		"macos": fmt.Sprintf(`curl -fsSL %s/download/agent/rmm-agent-darwin-$(uname -m | sed 's/x86_64/amd64/') -o /tmp/rmm-agent && `+
+			`chmod +x /tmp/rmm-agent && sudo /tmp/rmm-agent install -server %s -key %s`, base, base, key),
 	})
 }
 
