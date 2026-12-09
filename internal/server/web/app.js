@@ -444,15 +444,16 @@ async function deviceDetail(id, tab) {
       const srv = location.origin;
       T.innerHTML = `<div class="grid g2">
         <div class="card"><h3>In-browser VNC</h3><p class="small">Opens a VNC session through the agent tunnel — nothing is exposed to the internet.
-          First time on a Windows PC: click <b>Set up remote screen</b>. It installs TightVNC, locks it to the tunnel, and shows a VNC password in the job output; enter that password when the viewer asks. macOS: enable Screen Sharing with “VNC viewers may control screen with password”.</p>
-          ${d.os === 'windows' && can('tech') ? '<button id="vncsetup" style="margin-right:8px">Set up remote screen</button>' : ''}
+          First time on a device: click <b>Set up remote screen</b>. It installs a VNC server (TightVNC on Windows, x11vnc on Linux desktops), locks it to the tunnel, and prints a VNC password in the job output; enter that password when the viewer asks. Ubuntu may need one reboot the first time (the script says so). macOS: enable Screen Sharing with “VNC viewers may control screen with password”.</p>
+          ${['windows', 'linux'].includes(d.os) && can('tech') ? '<button id="vncsetup" style="margin-right:8px">Set up remote screen</button>' : ''}
           <button class="primary" id="vnc" ${d.online && can('tech') ? '' : 'disabled'}>Open remote screen</button></div>
         <div class="card"><h3>RDP / SSH / any TCP port</h3><p class="small">Run this on your own PC (needs an API token from Settings › API tokens), then point your client at the printed local port.</p>
-          <pre class="out">rmm-agent connect -server ${esc(srv)} -token &lt;API_TOKEN&gt; -device ${id} -port ${d.os === 'windows' ? '3389 -launch' : '22'}</pre>
+          <pre class="out">${d.os === 'windows' ? '&amp; "C:\\Program Files\\RMM Agent\\rmm-agent.exe" ' : 'rmm-agent '}connect -server ${esc(srv)} -token &lt;API_TOKEN&gt; -device ${id} -port ${d.os === 'windows' ? '3389 -launch' : '22 -local 127.0.0.1:2222'}</pre>
+          ${d.os === 'windows' ? '' : '<p class="small muted">Then in another terminal: <code>ssh -p 2222 &lt;user&gt;@127.0.0.1</code>. On a Windows PC run it as <code>&amp; "C:\\Program Files\\RMM Agent\\rmm-agent.exe" connect ...</code>, or download rmm-agent-windows-amd64.exe from /download/agent/.</p>'}
           <p class="small muted">Reach LAN gear behind this device by adding <code>-host 192.168.1.1 -port 443</code> (firewall/UTM web UI, printers, NAS).</p></div></div>`;
       const v = $('#vnc'); if (v) v.onclick = () => window.open(`/vnc.html?device=${id}&name=${encodeURIComponent(name)}`, '_blank', 'width=1280,height=800');
       const vs = $('#vncsetup'); if (vs) vs.onclick = async () => {
-        const sc = (await GET('/api/scripts')).find(x => x.builtin && x.name.startsWith('Set up remote screen'));
+        const sc = (await GET('/api/scripts')).find(x => x.builtin && x.name.startsWith('Set up remote screen') && x.os === d.os);
         if (!sc) return toast('Setup script not found — update the server', true);
         const r = await POST('/api/jobs', { device_ids: [id], kind: 'script', script_id: sc.id, timeout_sec: 900 });
         showJob(r.job_ids[0]);
