@@ -5,11 +5,19 @@ html,body{margin:0;height:100%;background:#000;color:#ddd;font:13px system-ui,sa
 #bar{display:flex;gap:8px;align-items:center;padding:6px 10px;background:#121820;border-bottom:1px solid #243040}
 #bar b{margin-right:auto}button{background:#18202a;color:#ddd;border:1px solid #243040;border-radius:6px;padding:4px 10px;cursor:pointer}
 #screen{height:calc(100% - 37px)}#status{color:#7f8fa3}
+#help{display:none;position:absolute;top:80px;left:50%;transform:translateX(-50%);max-width:560px;background:#121820;border:1px solid #243040;border-radius:10px;padding:18px 22px;line-height:1.5}
+#help h3{margin:0 0 8px}#help li{margin:4px 0}
 </style></head>
 <body>
 <div id="bar"><b id="title">Remote screen</b><span id="status">connecting…</span>
 <button id="cad">Ctrl+Alt+Del</button><button id="scale">Fit: on</button><button id="ro">View only: off</button><button id="close">Disconnect</button></div>
 <div id="screen"></div>
+<div id="help"><h3>Couldn't reach the remote screen</h3>
+<ol><li>Is the device <b>online</b> in the console?</li>
+<li>Windows: on the device page open <b>Remote access › Set up remote screen</b>, wait for the job to finish, and note the <b>VNC password</b> it prints.</li>
+<li>Re-open this window and enter that password.</li>
+<li>macOS: System Settings › Sharing › Screen Sharing on, with “VNC viewers may control screen with password”.</li></ol>
+<p id="reason" style="color:#7f8fa3;font-size:12px"></p></div>
 <script type="module">
 import RFB from './novnc/core/rfb.js';
 const q = new URLSearchParams(location.search);
@@ -21,7 +29,12 @@ const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 const rfb = new RFB(document.getElementById('screen'), `${proto}://${location.host}/api/devices/${id}/tunnel?port=5900`, { wsProtocols: ['binary'] });
 rfb.scaleViewport = true;
 rfb.addEventListener('connect', () => status('connected'));
-rfb.addEventListener('disconnect', e => status(e.detail.clean ? 'disconnected' : 'connection lost — is a VNC server listening on localhost:5900?'));
+let connected = false;
+rfb.addEventListener('connect', () => { connected = true; });
+rfb.addEventListener('disconnect', e => {
+  status(connected ? 'disconnected' : 'could not connect');
+  if (!connected) { document.getElementById('help').style.display = 'block'; document.getElementById('reason').textContent = e.detail.clean ? 'The device closed the connection (no VNC server on port 5900?).' : 'Connection lost.'; }
+});
 rfb.addEventListener('credentialsrequired', () => {
   const pw = prompt('VNC password for this device:');
   rfb.sendCredentials({ password: pw || '' });

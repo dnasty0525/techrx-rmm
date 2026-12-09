@@ -352,9 +352,24 @@ textarea{min-height:120px} button{margin-top:18px;background:#3ba7ff;color:#0412
 .ok{background:#12301f;border:1px solid #1f6b3e;padding:12px;border-radius:6px;margin-bottom:12px}
 .err{background:#3a1616;border:1px solid #7a2a2a;padding:12px;border-radius:6px;margin-bottom:12px}
 hr{border:0;border-top:1px solid #2a323c;margin:26px 0}
+#chat .box{border:1px solid #2a323c;border-radius:8px;background:#0f1419;height:340px;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+#chat .m{max-width:85%;padding:8px 11px;border-radius:10px;white-space:pre-wrap;word-wrap:break-word;line-height:1.4}
+#chat .visitor{align-self:flex-end;background:#1d4f7a}
+#chat .staff,#chat .ai{align-self:flex-start;background:#222b36}
+#chat .ai{border:1px solid #3b3f6b}
+#chat .system{align-self:center;color:#8b98a5;font-size:12.5px;text-align:center;max-width:95%}
+#chat .who{font-size:11.5px;color:#8b98a5;margin-bottom:2px}
+#chat .row{display:flex;gap:8px;margin-top:8px}#chat .row input{flex:1}#chat .row button{margin-top:0}
+#chat .links{font-size:12.5px;margin-top:8px;color:#8b98a5}#chat .links a{color:#3ba7ff;cursor:pointer;margin-right:12px}
+.pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:10px;background:#12301f;color:#6fe3a0;margin-left:6px}
+.pill.off{background:#2a2f37;color:#8b98a5}
+button.alt{background:#222b36;color:#e6e6e6;border:1px solid #2a323c}
 </style></head><body><div class="card">
-<h1>{{.Company}} support</h1><p class="sub">{{.Client}} — submit a request and we'll get back to you.</p>
+<h1>{{.Company}} support</h1><p class="sub">{{.Client}} — chat with us or submit a request and we'll get back to you.</p>
+<div id="chat" data-key="{{.Key}}"></div>
+<script src="/portal-chat.js"></script>
 {{if .Message}}<div class="ok">{{.Message}}</div>{{end}}{{if .Error}}<div class="err">{{.Error}}</div>{{end}}
+<h2 style="font-size:17px;margin:4px 0 0">Submit a ticket</h2>
 <form method="post" action="/portal/{{.Key}}/tickets">
 <label>Your name</label><input name="name" required maxlength="100">
 <label>Email</label><input name="email" type="email" required maxlength="200">

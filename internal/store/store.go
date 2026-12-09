@@ -47,6 +47,8 @@ type State struct {
 	Plans          map[int64]*Plan                   `json:"plans"`
 	Usage          map[string]*UsageDay              `json:"usage"` // "client:day"
 	Invoices       map[int64]*Invoice                `json:"invoices"`
+	ChatSessions   map[int64]*ChatSession            `json:"chat_sessions"`
+	ChatMessages   map[int64]*ChatMessage            `json:"chat_messages"`
 	Audit          []AuditEntry                      `json:"audit"`
 	Settings       Settings                          `json:"settings"`
 	Meta           map[string]string                 `json:"meta"`
@@ -61,7 +63,7 @@ func newState() *State {
 		Alerts: map[int64]*Alert{}, Integrations: map[int64]*Integration{}, Tickets: map[int64]*Ticket{},
 		TicketComments: map[int64]*TicketComment{}, TimeEntries: map[int64]*TimeEntry{},
 		Plans: map[int64]*Plan{}, Usage: map[string]*UsageDay{}, Invoices: map[int64]*Invoice{},
-		Meta: map[string]string{},
+		Meta: map[string]string{}, ChatSessions: map[int64]*ChatSession{}, ChatMessages: map[int64]*ChatMessage{},
 	}
 }
 
@@ -196,6 +198,12 @@ func fillNilMaps(s *State) {
 	}
 	if s.Meta == nil {
 		s.Meta = n.Meta
+	}
+	if s.ChatSessions == nil {
+		s.ChatSessions = n.ChatSessions
+	}
+	if s.ChatMessages == nil {
+		s.ChatMessages = n.ChatMessages
 	}
 }
 

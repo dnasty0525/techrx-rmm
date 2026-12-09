@@ -39,9 +39,19 @@ func (s *Server) bootstrap() {
 		if set.SMTPPort == 0 {
 			set.SMTPPort = 587
 		}
+		if set.AIModel == "" {
+			set.AIModel = defaultAIModel
+		}
+		if st.Meta["chat_defaults"] == "" { // one-time defaults for the chat feature
+			set.ChatEnabled = true
+			set.AIAutoAfterSec = defaultAIAutoWait
+			st.Meta["chat_defaults"] = "1"
+		}
 		if st.Meta["seeded"] == "" {
 			seedDefaults(st)
 			st.Meta["seeded"] = "1"
+		} else {
+			syncBuiltinScripts(st)
 		}
 		return nil
 	})
@@ -417,7 +427,7 @@ const secretMask = "••••••••"
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	var set store.Settings
 	s.db.View(func(st *store.State) { set = st.Settings })
-	for _, p := range []*string{&set.SMTPPass, &set.StripeSecretKey, &set.StripeWebhookSecret, &set.PayPalSecret} {
+	for _, p := range []*string{&set.SMTPPass, &set.StripeSecretKey, &set.StripeWebhookSecret, &set.PayPalSecret, &set.AnthropicAPIKey} {
 		if *p != "" {
 			*p = secretMask
 		}
@@ -442,6 +452,10 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 		keep(&in.StripeSecretKey, old.StripeSecretKey)
 		keep(&in.StripeWebhookSecret, old.StripeWebhookSecret)
 		keep(&in.PayPalSecret, old.PayPalSecret)
+		keep(&in.AnthropicAPIKey, old.AnthropicAPIKey)
+		if in.AIModel == "" {
+			in.AIModel = defaultAIModel
+		}
 		if in.MetricsIntervalSec < 10 {
 			in.MetricsIntervalSec = 10
 		}
@@ -707,4 +721,35 @@ func ResetPassword(dataDir, email, pw string) error {
 		return errors.New("no user with that email")
 	}
 	return nil
+}
+
+// syncBuiltinScripts updates built-in scripts to the current versions,
+// adds new ones and removes retired ones. User scripts are never touched.
+func syncBuiltinScripts(st *store.State) {
+	retired := map[string]bool{"Install VNC server (TightVNC) for remote desktop": true}
+	current := map[string]store.Script{}
+	for _, sc := range builtinScripts() {
+		current[sc.Name] = sc
+	}
+	seen := map[string]bool{}
+	for id, sc := range st.Scripts {
+		if !sc.Builtin {
+			continue
+		}
+		if retired[sc.Name] {
+			delete(st.Scripts, id)
+			continue
+		}
+		if cur, ok := current[sc.Name]; ok {
+			cur.ID, cur.Builtin = sc.ID, true
+			*sc = cur
+			seen[sc.Name] = true
+		}
+	}
+	for _, sc := range builtinScripts() {
+		if !seen[sc.Name] {
+			sc.ID, sc.Builtin = st.NextID("script"), true
+			st.Scripts[sc.ID] = &sc
+		}
+	}
 }

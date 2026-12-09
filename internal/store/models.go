@@ -339,6 +339,43 @@ type Settings struct {
 	AutoInvoice         bool    `json:"auto_invoice"`
 	AutoSendInvoices    bool    `json:"auto_send_invoices"`
 	MetricsIntervalSec  int     `json:"metrics_interval_sec"`
+	ChatEnabled         bool    `json:"chat_enabled"`
+	AIEnabled           bool    `json:"ai_enabled"`
+	AnthropicAPIKey     string  `json:"anthropic_api_key"`
+	AIModel             string  `json:"ai_model"`
+	AIAutoAfterSec      int     `json:"ai_auto_after_sec"` // AI takes over if no tech replies within N seconds (0 = only on request)
+	AIInstructions      string  `json:"ai_instructions"`   // business hours, phone number, policies...
 	OfflineAfterSec     int     `json:"offline_after_sec"`
 	TicketSLAHours      int     `json:"ticket_sla_hours"`
+}
+
+// ChatSession is a live chat started from a client portal.
+type ChatSession struct {
+	ID             int64  `json:"id"`
+	ClientID       int64  `json:"client_id"`
+	TokenHash      string `json:"token_hash,omitempty"` // visitor's secret; stripped from API output
+	VisitorName    string `json:"visitor_name"`
+	VisitorEmail   string `json:"visitor_email"`
+	Computer       string `json:"computer"`
+	DeviceID       int64  `json:"device_id"`
+	Status         string `json:"status"` // open | closed
+	Mode           string `json:"mode"`   // human | ai
+	AssignedUserID int64  `json:"assigned_user_id"`
+	TicketID       int64  `json:"ticket_id"`
+	Created        int64  `json:"created"`
+	Updated        int64  `json:"updated"`
+	LastVisitorAt  int64  `json:"last_visitor_at"`
+	LastStaffAt    int64  `json:"last_staff_at"` // staff or AI reply
+	StaffSeenID    int64  `json:"staff_seen_id"` // last message id a tech has viewed
+	AIBusy         bool   `json:"ai_busy"`
+	HumanRequested bool   `json:"human_requested"` // visitor asked for a person; AI won't take over again
+}
+
+type ChatMessage struct {
+	ID        int64  `json:"id"`
+	SessionID int64  `json:"session_id"`
+	From      string `json:"from"` // visitor | staff | ai | system
+	Author    string `json:"author"`
+	Body      string `json:"body"`
+	Created   int64  `json:"created"`
 }

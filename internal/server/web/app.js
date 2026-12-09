@@ -105,7 +105,7 @@ function lineChart(points, series, { max = 100, height = 220 } = {}) {
 /* ---------------- layout + router ---------------- */
 const NAV = [
   ['Monitor'], ['dashboard', 'Dashboard'], ['devices', 'Devices'], ['alerts', 'Alerts', 'alerts'],
-  ['Service'], ['tickets', 'Tickets', 'tickets'], ['patches', 'Patching'], ['scripts', 'Scripts & jobs'],
+  ['Service'], ['chats', 'Live chat', 'chats'], ['tickets', 'Tickets', 'tickets'], ['patches', 'Patching'], ['scripts', 'Scripts & jobs'],
   ['Business'], ['clients', 'Clients'], ['integrations', 'Integrations'], ['billing', 'Billing'], ['reports', 'Reports'],
   ['Admin'], ['settings', 'Settings'],
 ];
@@ -113,14 +113,15 @@ let navCounts = {};
 function layout(active) {
   return `<div class="layout"><aside class="side"><div class="brand"><span class="dot"></span>${esc(state.company || 'RMM')}</div>
   <nav class="nav">${NAV.map(n => n.length === 1 ? `<div class="sec">${n[0]}</div>` :
-    `<a href="#/${n[0]}" class="${active === n[0] ? 'active' : ''}">${n[1]}${n[2] && navCounts[n[2]] ? `<span class="badge ${n[2] === 'alerts' ? 'crit' : 'warn'}">${navCounts[n[2]]}</span>` : ''}</a>`).join('')}
+    `<a href="#/${n[0]}" class="${active === n[0] ? 'active' : ''}" data-nav="${n[0]}">${n[1]}${n[2] && navCounts[n[2]] ? `<span class="badge ${n[2] === 'tickets' ? 'warn' : 'crit'}">${navCounts[n[2]]}</span>` : ''}</a>`).join('')}
   </nav><div style="margin-top:20px;padding:0 10px" class="small muted">${esc(state.me?.email)}<br>${esc(state.me?.role)} · <a href="#" id="logout">Sign out</a></div>
   </aside><main class="main" id="main"><div class="empty">Loading…</div></main></div>`;
 }
 async function refreshCounts() {
   try {
     const d = await GET('/api/dashboard');
-    navCounts = { alerts: Object.values(d.alerts || {}).reduce((a, b) => a + b, 0), tickets: Object.values(d.tickets || {}).reduce((a, b) => a + b, 0) };
+    navCounts = { alerts: Object.values(d.alerts || {}).reduce((a, b) => a + b, 0), tickets: Object.values(d.tickets || {}).reduce((a, b) => a + b, 0), chats: d.chats_waiting || 0 };
+    document.title = (navCounts.chats ? `(${navCounts.chats}) ` : '') + 'RMM Console';
   } catch { }
 }
 function every(ms, fn) { const id = setInterval(fn, ms); state.cleanup.push(() => clearInterval(id)); }
@@ -146,6 +147,14 @@ async function router() {
   try { await view(...parts.slice(1)); } catch (e) { $('#main').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 window.addEventListener('hashchange', router);
+setInterval(async () => {
+  if (!state.me || !$('.nav')) return;
+  const before = navCounts.chats;
+  await refreshCounts();
+  const a = $('.nav a[data-nav="chats"]');
+  if (a) a.innerHTML = 'Live chat' + (navCounts.chats ? `<span class="badge crit">${navCounts.chats}</span>` : '');
+  if (navCounts.chats > before) toast('A client is waiting in Live chat');
+}, 20000);
 window.addEventListener('DOMContentLoaded', router);
 const main = () => $('#main');
 function header(title, actions = '', crumb = '') {
@@ -435,12 +444,19 @@ async function deviceDetail(id, tab) {
       const srv = location.origin;
       T.innerHTML = `<div class="grid g2">
         <div class="card"><h3>In-browser VNC</h3><p class="small">Opens a VNC session through the agent tunnel — nothing is exposed to the internet.
-          The device needs a VNC server listening on localhost:5900 (Windows: run the <i>Install VNC server</i> script; macOS: enable Screen Sharing).</p>
+          First time on a Windows PC: click <b>Set up remote screen</b>. It installs TightVNC, locks it to the tunnel, and shows a VNC password in the job output; enter that password when the viewer asks. macOS: enable Screen Sharing with “VNC viewers may control screen with password”.</p>
+          ${d.os === 'windows' && can('tech') ? '<button id="vncsetup" style="margin-right:8px">Set up remote screen</button>' : ''}
           <button class="primary" id="vnc" ${d.online && can('tech') ? '' : 'disabled'}>Open remote screen</button></div>
         <div class="card"><h3>RDP / SSH / any TCP port</h3><p class="small">Run this on your own PC (needs an API token from Settings › API tokens), then point your client at the printed local port.</p>
           <pre class="out">rmm-agent connect -server ${esc(srv)} -token &lt;API_TOKEN&gt; -device ${id} -port ${d.os === 'windows' ? '3389 -launch' : '22'}</pre>
           <p class="small muted">Reach LAN gear behind this device by adding <code>-host 192.168.1.1 -port 443</code> (firewall/UTM web UI, printers, NAS).</p></div></div>`;
       const v = $('#vnc'); if (v) v.onclick = () => window.open(`/vnc.html?device=${id}&name=${encodeURIComponent(name)}`, '_blank', 'width=1280,height=800');
+      const vs = $('#vncsetup'); if (vs) vs.onclick = async () => {
+        const sc = (await GET('/api/scripts')).find(x => x.builtin && x.name.startsWith('Set up remote screen'));
+        if (!sc) return toast('Setup script not found — update the server', true);
+        const r = await POST('/api/jobs', { device_ids: [id], kind: 'script', script_id: sc.id, timeout_sec: 900 });
+        showJob(r.job_ids[0]);
+      };
     },
     patches: async () => {
       const list = await GET(`/api/patches?device=${id}&state=`);
@@ -740,7 +756,7 @@ routes.reports = async () => {
 
 /* ---------------- settings ---------------- */
 routes.settings = async (tab = 'general') => {
-  const tabs = [['general', 'General'], ['notifications', 'Notifications'], ['payments', 'Payments'], ['alerts', 'Alert rules'], ['patching', 'Patch policies'], ['users', 'Users'], ['tokens', 'API tokens'], ['audit', 'Audit log'], ['account', 'My account']]
+  const tabs = [['general', 'General'], ['notifications', 'Notifications'], ['chat', 'Live chat & AI'], ['payments', 'Payments'], ['alerts', 'Alert rules'], ['patching', 'Patch policies'], ['users', 'Users'], ['tokens', 'API tokens'], ['audit', 'Audit log'], ['account', 'My account']]
     .filter(([k]) => can('admin') || ['tokens', 'account', 'alerts', 'patching'].includes(k));
   main().innerHTML = header('Settings') + `<div class="tabs">${tabs.map(([k, l]) => `<a href="#/settings/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div><div id="st"></div>`;
   const S = $('#st');
@@ -748,6 +764,7 @@ routes.settings = async (tab = 'general') => {
     const s = await GET('/api/settings');
     S.innerHTML = `<div class="card" style="max-width:760px">${note}<form id="sf">${fields.map(([k, l, type = 'text', help = '']) => type === 'checkbox'
       ? `<label class="chk" style="display:flex;margin:12px 0"><input type="checkbox" name="${k}" ${s[k] ? 'checked' : ''}> ${l}</label>`
+      : type === 'textarea' ? `<label class="f"><span>${l}</span><textarea name="${k}" style="font-family:inherit;min-height:110px">${esc(s[k])}</textarea>${help ? `<span class="small muted">${help}</span>` : ''}</label>`
       : `<label class="f"><span>${l}</span><input name="${k}" type="${type}" value="${esc(s[k])}" ${type === 'number' ? 'step="any"' : ''}>${help ? `<span class="small muted">${help}</span>` : ''}</label>`).join('')}
       <div class="row" style="margin-top:14px"><button class="primary">Save</button><span id="extra"></span></div></form></div>`;
     $('#sf').onsubmit = async e => { e.preventDefault(); await PUT('/api/settings', { ...s, ...formVals(e.target) }).then(() => toast('Saved')).catch(fail); };
@@ -760,6 +777,17 @@ routes.settings = async (tab = 'general') => {
         ['smtp_host', 'SMTP host'], ['smtp_port', 'SMTP port', 'number', '587 (STARTTLS) or 465 (TLS)'], ['smtp_user', 'SMTP username'], ['smtp_pass', 'SMTP password', 'password'], ['smtp_from', 'From address']]);
       $('#extra').innerHTML = '<button type="button" id="tn">Send test</button>';
       $('#tn').onclick = async () => { const r = await POST('/api/settings/test-notify').catch(fail); if (r) toast(`Email: ${r.email} · Webhook: ${r.webhook}`); };
+    },
+    chat: async () => {
+      await settingsForm([['chat_enabled', 'Enable live chat on client portals', 'checkbox'],
+        ['ai_enabled', 'Enable the AI assistant', 'checkbox'],
+        ['anthropic_api_key', 'Anthropic API key', 'password', 'From console.anthropic.com › API keys. Usage is billed by Anthropic per message (Haiku costs a fraction of a cent per reply).'],
+        ['ai_model', 'Model', 'text', 'claude-haiku-5-5 (fast, cheapest) or claude-sonnet-5-5 (smarter)'],
+        ['ai_auto_after_sec', 'Hand chats to the AI if no technician replies within (seconds)', 'number', '0 = only when the client chooses the AI. Without AI, a ticket is created instead after this wait.'],
+        ['ai_instructions', 'Business info for the AI', 'textarea', 'Hours, phone number, after-hours policy, things it should know. Example: “Open Mon–Fri 8–6 ET. Emergencies: call (555) 123-4567.”']],
+        '<p class="small muted">Clients chat from their portal page (Clients › open a client › portal link). The AI never sees passwords, can\'t touch devices, and escalates to a ticket when it can\'t help or it smells a security incident.</p>');
+      $('#extra').innerHTML = '<button type="button" id="tai">Test AI connection</button> <span id="taires" class="small"></span>';
+      $('#tai').onclick = async () => { $('#taires').textContent = 'Testing…'; const r = await POST('/api/settings/test-ai').catch(fail); if (r) $('#taires').textContent = (r.ok ? '✓ ' : '✗ ') + r.message; };
     },
     payments: () => settingsForm([['currency', 'Currency (ISO code)', 'text', 'USD, CAD, EUR…'], ['tax_percent', 'Sales tax %', 'number'], ['invoice_due_days', 'Invoice due in (days)', 'number'],
       ['auto_invoice', 'Auto-generate draft invoices on the 1st of each month', 'checkbox'], ['auto_send_invoices', 'Also send them automatically', 'checkbox'],
@@ -848,4 +876,64 @@ routes.settings = async (tab = 'general') => {
     },
   };
   await (V[tab] || V.general)();
+};
+
+
+/* ---------------- live chat ---------------- */
+routes.chats = async (id) => {
+  main().innerHTML = header('Live chat', `<select id="cst"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select>
+    ${can('admin') ? '<a class="btn" href="#/settings/chat">Chat & AI settings</a>' : ''}`) +
+    `<div class="grid" style="grid-template-columns:minmax(260px,340px) minmax(0,1fr);align-items:start"><div id="clist" class="tablewrap"></div><div id="cpane"></div></div>`;
+  let current = id ? +id : 0, lastId = 0;
+  const loadList = async () => {
+    const list = await GET('/api/chats?status=' + $('#cst').value);
+    $('#clist').innerHTML = list.length ? `<table>${list.map(c => `<tr class="click" data-c="${c.id}" style="${c.id === current ? 'background:#1a2a3c' : ''}"><td>
+      <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b>${esc(c.visitor_name)}</b>${c.waiting ? '<span class="badge crit">waiting</span>' : c.unread ? `<span class="badge warn">${c.unread}</span>` : ''}</div>
+      <div class="small muted">${esc(c.client_name)} · ${c.mode === 'ai' ? '🤖 AI' : esc(c.assignee_name || 'unassigned')} · ${ago(c.updated)}</div>
+      <div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:290px">${esc(c.last_message)}</div></td></tr>`).join('')}</table>`
+      : '<div class="empty">No chats. Clients start them from their portal page.</div>';
+    $$('[data-c]').forEach(r => (r.onclick = () => { history.replaceState(null, '', '#/chats/' + r.dataset.c); open(+r.dataset.c); }));
+  };
+  const bubble = m => m.from === 'system' ? `<div class="small muted" style="text-align:center;margin:8px 0">${esc(m.body)}</div>`
+    : `<div style="display:flex;justify-content:${m.from === 'visitor' ? 'flex-start' : 'flex-end'};margin:6px 0"><div class="comment" style="max-width:78%;margin:0;${m.from === 'ai' ? 'border-color:#3b3f6b' : m.from === 'staff' ? 'background:#173250' : ''}">
+       <div class="meta">${esc(m.from === 'ai' ? '🤖 AI assistant' : m.author)} · ${new Date(m.created * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div><div style="white-space:pre-wrap">${esc(m.body)}</div></div></div>`;
+  const open = async cid => {
+    current = cid; lastId = 0;
+    const r = await GET(`/api/chats/${cid}`);
+    const c = r.session;
+    $('#cpane').innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div><b>${esc(c.visitor_name)}</b> <span class="muted small">&lt;${esc(c.visitor_email)}&gt; · ${esc(c.client_name)}${c.computer ? ' · ' + esc(c.computer) : ''}${c.device_id ? ` · <a href="#/devices/${c.device_id}">device</a>` : ''}</span></div>
+      <div class="row" id="cacts"></div></div>
+      <div id="cmsgs" style="height:52vh;overflow:auto;margin-top:10px;padding-right:6px"></div>
+      ${c.status === 'open' && can('tech') ? `<form id="cform" class="row" style="margin-top:10px;flex-wrap:nowrap"><input id="cin" class="grow" placeholder="Reply to ${esc(c.visitor_name)}… (Enter to send)" autocomplete="off"><button class="primary">Send</button></form>
+        <div class="small muted" style="margin-top:4px">Replying takes the chat over from the AI. ${c.mode === 'ai' ? '<b>The AI assistant is currently answering.</b>' : ''}</div>` : ''}</div>`;
+    const acts = $('#cacts');
+    const btn = (label, act, cls = '') => `<button class="sm ${cls}" data-ca="${act}">${label}</button>`;
+    acts.innerHTML = c.status === 'open'
+      ? (c.mode === 'ai' ? btn('Take over', 'take') : btn('Hand to AI', 'ai')) + (c.ticket_id ? `<a class="btn sm" href="#/tickets/${c.ticket_id}">Ticket #${c.ticket_id}</a>` : btn('Create ticket', 'ticket')) + btn('Close', 'close', 'danger')
+      : btn('Reopen', 'reopen') + (c.ticket_id ? `<a class="btn sm" href="#/tickets/${c.ticket_id}">Ticket #${c.ticket_id}</a>` : '');
+    $$('[data-ca]', acts).forEach(b => (b.onclick = async () => { try { await POST(`/api/chats/${cid}/${b.dataset.ca}`); open(cid); loadList(); } catch (e) { fail(e); } }));
+    $('#cmsgs').innerHTML = r.messages.map(bubble).join('');
+    r.messages.forEach(m => (lastId = Math.max(lastId, m.id)));
+    $('#cmsgs').scrollTop = 1e9;
+    const f = $('#cform');
+    if (f) { $('#cin').focus(); f.onsubmit = async e => { e.preventDefault(); const body = $('#cin').value.trim(); if (!body) return; $('#cin').value = '';
+      try { await POST(`/api/chats/${cid}/messages`, { body }); if (c.mode === 'ai' || !c.assigned_user_id) return open(cid); poll(); } catch (x) { fail(x); } }; }
+    loadList();
+  };
+  const poll = async () => {
+    if (!current || !$('#cmsgs')) return;
+    const r = await GET(`/api/chats/${current}?after=${lastId}`);
+    if (r.messages.length) {
+      const box = $('#cmsgs'), bottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+      box.insertAdjacentHTML('beforeend', r.messages.map(bubble).join(''));
+      r.messages.forEach(m => (lastId = Math.max(lastId, m.id)));
+      if (bottom) box.scrollTop = 1e9;
+      if (r.messages.some(m => m.from === 'system')) open(current);
+    }
+  };
+  $('#cst').onchange = loadList;
+  await loadList();
+  if (current) await open(current); else $('#cpane').innerHTML = '<div class="card empty">Select a chat.</div>';
+  every(2500, () => poll().catch(() => { }));
+  every(6000, () => loadList().catch(() => { }));
 };

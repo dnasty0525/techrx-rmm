@@ -137,6 +137,11 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /portal/{key}/status", s.handlePortalStatus)
 	m.HandleFunc("POST /hooks/integration/{id}/{secret}", s.handleIntegrationWebhook)
 	m.HandleFunc("POST /hooks/stripe", s.handleStripeWebhook)
+	m.HandleFunc("GET /portal/{key}/chat/status", s.handlePortalChatStatus)
+	m.HandleFunc("POST /portal/{key}/chat/start", s.handlePortalChatStart)
+	m.HandleFunc("POST /portal/{key}/chat/send", s.handlePortalChatSend)
+	m.HandleFunc("GET /portal/{key}/chat/poll", s.handlePortalChatPoll)
+	m.HandleFunc("POST /portal/{key}/chat/action", s.handlePortalChatAction)
 
 	ro, tech, admin := store.RoleReadOnly, store.RoleTech, store.RoleAdmin
 	a := func(pattern, role string, h http.HandlerFunc) { m.Handle(pattern, s.auth(role, h)) }
@@ -218,6 +223,12 @@ func (s *Server) routes(m *http.ServeMux) {
 	a("PUT /api/tickets/{id}", tech, s.handleUpdateTicket)
 	a("POST /api/tickets/{id}/comments", tech, s.handleAddComment)
 	a("POST /api/tickets/{id}/time", tech, s.handleAddTime)
+
+	a("GET /api/chats", ro, s.handleListChats)
+	a("GET /api/chats/{id}", tech, s.handleGetChat)
+	a("POST /api/chats/{id}/messages", tech, s.handleStaffChatMessage)
+	a("POST /api/chats/{id}/{action}", tech, s.handleStaffChatAction)
+	a("POST /api/settings/test-ai", admin, s.handleTestAI)
 
 	a("GET /api/plans", ro, s.handleListPlans)
 	a("POST /api/plans", admin, s.handleSavePlan)
@@ -311,6 +322,7 @@ func (s *Server) auth(minRole string, h http.HandlerFunc) http.Handler {
 				return
 			}
 		}
+		markPresent(u)
 		h(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
 	})
 }

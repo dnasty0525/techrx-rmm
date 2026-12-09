@@ -44,6 +44,7 @@ func (s *Server) startWorkers() {
 		s.autoInvoice(now)
 	})
 	s.every(30*time.Minute, "billing-poll", func(time.Time) { s.pollPayments() })
+	s.every(10*time.Second, "chat", func(time.Time) { s.runChatWorker() })
 }
 
 // offlineWatchdog flags devices whose connection went silent without a

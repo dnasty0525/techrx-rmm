@@ -119,6 +119,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 			"patches_pending": pending, "patches_security": critPending, "patches_failed": failed,
 			"jobs_active": jobsRunning, "integration_errors": intErr,
 			"top_cpu": cpuHot, "top_disk": diskHot, "clients": len(st.Clients),
+			"chats_waiting": countWaitingChats(st),
 		}
 	})
 	writeJSON(w, 200, out)

@@ -359,14 +359,52 @@ Write-Output "Temp files cleared"`},
 			Body: "Get-WinEvent -FilterHashtable @{LogName='System'; Level=1,2} -MaxEvents 20 | Format-List TimeCreated, ProviderName, Message"},
 		{Name: "Check disk SMART status", Category: "Diagnostics", Shell: "powershell", OS: "windows",
 			Body: "Get-PhysicalDisk | Select FriendlyName, MediaType, HealthStatus, OperationalStatus, Size"},
-		{Name: "Install VNC server (TightVNC) for remote desktop", Category: "Remote Access", Shell: "powershell", OS: "windows",
-			Description: "Installs TightVNC bound to localhost so it is only reachable through the RMM tunnel. Set the VNC password afterwards.",
-			Body: `winget install --id GlavSoft.TightVNC -e --silent --accept-source-agreements --accept-package-agreements
-# only allow loopback connections - the RMM tunnel connects from the agent itself
-Set-ItemProperty -Path 'HKLM:\SOFTWARE\TightVNC\Server' -Name AllowLoopback -Value 1 -ErrorAction SilentlyContinue
-Set-ItemProperty -Path 'HKLM:\SOFTWARE\TightVNC\Server' -Name LoopbackOnly -Value 1 -ErrorAction SilentlyContinue
-Restart-Service tvnserver -ErrorAction SilentlyContinue
-Write-Output "TightVNC installed (loopback only)"`},
+		{Name: "Set up remote screen (TightVNC)", Category: "Remote Access", Shell: "powershell", OS: "windows",
+			Description: "Installs TightVNC, sets a random VNC password (shown in the job output) and only allows connections through the RMM tunnel. Re-run any time to reset the password.",
+			Body: `$ErrorActionPreference = 'Stop'
+$svc = Get-Service tvnserver -ErrorAction SilentlyContinue
+if (-not $svc) {
+  $wg = (Get-Command winget.exe -ErrorAction SilentlyContinue).Source
+  if (-not $wg) { $wg = Get-ChildItem "$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName }
+  if (-not $wg) { throw "winget not found - install 'App Installer' from the Microsoft Store, or install TightVNC manually" }
+  Write-Output "Installing TightVNC..."
+  & $wg install --id GlavSoft.TightVNC -e --silent --scope machine --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+  Start-Sleep 5
+  $svc = Get-Service tvnserver -ErrorAction SilentlyContinue
+  if (-not $svc) { throw "TightVNC service (tvnserver) not found after install" }
+}
+
+# random 8-character password (VNC's maximum), stored the way TightVNC expects: DES with the fixed VNC key
+$chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'.ToCharArray()
+$rb = New-Object byte[] 8
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rb)   # works on Windows PowerShell 5.1
+$pw = -join ($rb | ForEach-Object { $chars[$_ % $chars.Length] })
+$des = [Security.Cryptography.DES]::Create()
+$des.Mode = 'ECB'; $des.Padding = 'None'
+$des.Key = [byte[]](0xE8,0x4A,0xD6,0x60,0xC4,0x72,0x1A,0xE0)
+$enc = $des.CreateEncryptor().TransformFinalBlock([Text.Encoding]::ASCII.GetBytes($pw), 0, 8)
+
+$k = 'HKLM:\SOFTWARE\TightVNC\Server'
+New-Item -Path $k -Force | Out-Null
+Set-ItemProperty $k -Name Password -Value $enc -Type Binary
+Set-ItemProperty $k -Name UseVncAuthentication -Value 1 -Type DWord
+Set-ItemProperty $k -Name AllowLoopback -Value 1 -Type DWord   # the RMM tunnel connects from 127.0.0.1
+Set-ItemProperty $k -Name LoopbackOnly -Value 1 -Type DWord    # nothing on the network can connect directly
+Set-ItemProperty $k -Name AcceptRfbConnections -Value 1 -Type DWord
+Set-ItemProperty $k -Name RfbPort -Value 5900 -Type DWord
+Restart-Service tvnserver
+Start-Sleep 3
+
+$ok = (Test-NetConnection 127.0.0.1 -Port 5900 -WarningAction SilentlyContinue).TcpTestSucceeded
+Write-Output "TightVNC listening on localhost:5900: $ok"
+Write-Output ""
+Write-Output "VNC password: $pw"
+Write-Output "Use it in Device > Remote access > Open remote screen. Re-run this script to change it."
+if (-not $ok) { exit 1 }`},
+		{Name: "Remove TightVNC", Category: "Remote Access", Shell: "powershell", OS: "windows",
+			Body: `Stop-Service tvnserver -ErrorAction SilentlyContinue
+$app = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.DisplayName -like 'TightVNC*' } | Select-Object -First 1
+if ($app) { Start-Process msiexec.exe -ArgumentList '/x', $app.PSChildName, '/qn', '/norestart' -Wait; 'TightVNC removed' } else { 'TightVNC not installed' }`},
 		{Name: "Enable Remote Desktop (RDP)", Category: "Remote Access", Shell: "powershell", OS: "windows",
 			Body: `Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
 Set-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 1
