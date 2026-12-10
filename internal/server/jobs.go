@@ -1,6 +1,7 @@
 package server
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,13 @@ import (
 )
 
 const queuedJobTTL = 7 * 24 * time.Hour
+
+// linuxRemoteScreenScript is also runnable on its own:
+//
+//	curl -fsSL https://raw.githubusercontent.com/dnasty0525/techrx-rmm/main/internal/server/scripts/linux-remote-screen.sh | sudo bash
+//
+//go:embed scripts/linux-remote-screen.sh
+var linuxRemoteScreenScript string
 
 // createJob stores a job and sends it immediately if the device is online;
 // otherwise it waits in the queue until the agent reconnects.
@@ -403,63 +411,7 @@ Write-Output "Use it in Device > Remote access > Open remote screen. Re-run this
 if (-not $ok) { exit 1 }`},
 		{Name: "Set up remote screen (Linux desktop)", Category: "Remote Access", Shell: "bash", OS: "linux",
 			Description: "Installs x11vnc (localhost only, reached through the RMM tunnel), sets a random VNC password shown in the job output, and switches GDM from Wayland to Xorg if needed (one reboot). Needs a desktop; for servers use SSH through the tunnel.",
-			Body: `set -e
-if ! systemctl list-unit-files 2>/dev/null | grep -qE '^(gdm3?|lightdm|sddm)\.service'; then
-  echo "No desktop login manager (gdm/lightdm/sddm) found. This looks like a server without a desktop."
-  echo "Use SSH through the tunnel instead: rmm-agent connect ... -port 22"
-  exit 1
-fi
-export DEBIAN_FRONTEND=noninteractive
-if ! command -v x11vnc >/dev/null; then
-  echo "Installing x11vnc..."
-  apt-get update -qq && apt-get install -y -qq x11vnc >/dev/null
-fi
-
-# x11vnc can't capture Wayland sessions; make GDM use Xorg
-NEED_REBOOT=0
-if [ -f /etc/gdm3/custom.conf ] && ! grep -qE '^[[:space:]]*WaylandEnable[[:space:]]*=[[:space:]]*false' /etc/gdm3/custom.conf; then
-  if grep -qE '^[[:space:]]*#?[[:space:]]*WaylandEnable' /etc/gdm3/custom.conf; then
-    sed -i -E 's/^[[:space:]]*#?[[:space:]]*WaylandEnable[[:space:]]*=.*/WaylandEnable=false/' /etc/gdm3/custom.conf
-  else
-    sed -i '/^\[daemon\]/a WaylandEnable=false' /etc/gdm3/custom.conf
-  fi
-  NEED_REBOOT=1
-fi
-
-PW=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 8)
-x11vnc -storepasswd "$PW" /etc/x11vnc.pass >/dev/null 2>&1
-chmod 600 /etc/x11vnc.pass
-
-cat > /etc/systemd/system/x11vnc.service <<'UNIT'
-[Unit]
-Description=x11vnc for RMM remote screen (localhost only)
-After=display-manager.service
-
-[Service]
-ExecStart=/usr/bin/x11vnc -display WAIT:cmd=FINDDISPLAY-run -auth guess -forever -loop -shared -noxdamage -repeat -rfbauth /etc/x11vnc.pass -rfbport 5900 -localhost -o /var/log/x11vnc.log
-Restart=always
-RestartSec=3
-
-[Install]
-WantedBy=graphical.target
-UNIT
-systemctl daemon-reload
-systemctl enable x11vnc >/dev/null 2>&1
-systemctl restart x11vnc
-sleep 4
-
-echo ""
-echo "VNC password: $PW"
-echo "Use it in Device > Remote access > Open remote screen. Re-run this script to change it."
-if [ "$NEED_REBOOT" = 1 ]; then
-  echo ""
-  echo "IMPORTANT: switched the login screen from Wayland to Xorg. REBOOT this machine before connecting"
-  echo "(Device > Reboot). After that, log in on the desktop as usual - it keeps using Xorg."
-elif ss -ltn 2>/dev/null | grep -q '127.0.0.1:5900'; then
-  echo "x11vnc is listening on localhost:5900"
-else
-  echo "x11vnc is waiting for a desktop session; details in /var/log/x11vnc.log"
-fi`},
+			Body: linuxRemoteScreenScript},
 		{Name: "Remove x11vnc (Linux)", Category: "Remote Access", Shell: "bash", OS: "linux",
 			Body: `systemctl disable --now x11vnc 2>/dev/null || true
 rm -f /etc/systemd/system/x11vnc.service /etc/x11vnc.pass
