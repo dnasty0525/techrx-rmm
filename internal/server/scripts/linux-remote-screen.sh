@@ -1,7 +1,10 @@
 #!/bin/bash
 # TechRx RMM: set up remote screen on a Linux desktop (Ubuntu/Debian/Mint).
-# Installs x11vnc as a localhost-only service reached through the RMM tunnel,
-# sets a random VNC password, and switches GDM from Wayland to Xorg if needed.
+# - Wayland-only GNOME (Ubuntu 25.10+): enables GNOME Desktop Sharing (RDP) for
+#   the logged-in user with a random password; connect with Remote Desktop
+#   through the RMM tunnel (rmm-agent connect -port 3389 -launch).
+# - Xorg desktops: installs x11vnc as a localhost-only service for the browser
+#   viewer, sets a random VNC password, switches GDM to Xorg where possible.
 # Run as root. Re-run any time to reset the password.
 set -e
 if ! systemctl list-unit-files 2>/dev/null | grep -qE '^(gdm3?|lightdm|sddm)\.service'; then
@@ -10,6 +13,81 @@ if ! systemctl list-unit-files 2>/dev/null | grep -qE '^(gdm3?|lightdm|sddm)\.se
   exit 1
 fi
 export DEBIAN_FRONTEND=noninteractive
+
+# ---------------------------------------------------------------------------
+# Wayland-only GNOME (Ubuntu 25.10+, Fedora 43+): x11vnc can't capture it.
+# Use GNOME's built-in Desktop Sharing (RDP) for the logged-in user instead.
+# ---------------------------------------------------------------------------
+gnome_wayland_only() {
+  command -v grdctl >/dev/null || return 1
+  pgrep -x gnome-shell >/dev/null || return 1
+  # an Xorg GNOME session still installed means x11vnc can work after a reboot
+  if grep -qil gnome /usr/share/xsessions/*.desktop 2>/dev/null; then return 1; fi
+  return 0
+}
+
+setup_gnome_rdp() {
+  SUSER=""
+  for s in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+    if [ "$(loginctl show-session "$s" -p Type --value)" = wayland ] && \
+       [ "$(loginctl show-session "$s" -p Class --value)" = user ] && \
+       [ "$(loginctl show-session "$s" -p Active --value)" = yes ]; then
+      SUSER=$(loginctl show-session "$s" -p Name --value); break
+    fi
+  done
+  if [ -z "$SUSER" ]; then
+    echo "This is a Wayland-only GNOME desktop: screen sharing uses GNOME Desktop Sharing (RDP),"
+    echo "which shares the logged-in session. Nobody is logged in on the desktop right now."
+    echo "Log in on the machine (or enable automatic login), then run this script again."
+    exit 1
+  fi
+  SUID=$(id -u "$SUSER")
+  SHOME=$(getent passwd "$SUSER" | cut -d: -f6)
+  as_user() { runuser -u "$SUSER" -- env XDG_RUNTIME_DIR="/run/user/$SUID" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$SUID/bus" "$@"; }
+
+  # an old x11vnc setup can't work here; remove it to avoid confusion
+  systemctl disable --now x11vnc >/dev/null 2>&1 || true
+
+  D="$SHOME/.local/share/gnome-remote-desktop"
+  as_user mkdir -p "$D"
+  if [ ! -s "$D/rmm-tls.crt" ] || [ ! -s "$D/rmm-tls.key" ]; then
+    as_user openssl req -new -x509 -nodes -newkey rsa:2048 -days 3650 -subj "/CN=$(hostname)" \
+      -keyout "$D/rmm-tls.key" -out "$D/rmm-tls.crt" >/dev/null 2>&1
+  fi
+  RDPUSER=rmm
+  RDPPASS=$(tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 16 || true)
+  as_user grdctl rdp disable >/dev/null 2>&1 || true
+  as_user grdctl rdp set-tls-key "$D/rmm-tls.key"
+  as_user grdctl rdp set-tls-cert "$D/rmm-tls.crt"
+  if ! as_user grdctl rdp set-credentials "$RDPUSER" "$RDPPASS" 2>/dev/null; then
+    printf '%s\n%s\n' "$RDPUSER" "$RDPPASS" | as_user grdctl rdp set-credentials || {
+      echo "Could not store the RDP credentials. GNOME keeps them in the user's keyring, which"
+      echo "must be unlocked (log in with a password rather than automatic login), then re-run."; exit 1; }
+  fi
+  as_user grdctl rdp disable-view-only
+  as_user grdctl rdp enable
+  as_user systemctl --user enable gnome-remote-desktop.service >/dev/null 2>&1 || true
+  as_user systemctl --user restart gnome-remote-desktop.service
+  sleep 4
+  echo "GNOME Desktop Sharing (RDP) enabled for the session of: $SUSER"
+  as_user grdctl status 2>/dev/null | sed -n '1,12p'
+  echo ""
+  echo "RDP username: $RDPUSER"
+  echo "RDP password: $RDPPASS"
+  echo ""
+  echo "This desktop can't be shown in the browser viewer (it only supports RDP)."
+  echo "Connect from your Windows PC through the RMM tunnel:"
+  echo '  & "C:\Program Files\RMM Agent\rmm-agent.exe" connect -server <your RMM URL> -token <API token> -device <id> -port 3389 -launch'
+  echo "Remote Desktop opens automatically; sign in with the username and password above."
+  echo "Sharing follows the logged-in user: it stops when they log out. Re-run this script to change the password."
+  exit 0
+}
+
+if gnome_wayland_only; then setup_gnome_rdp; fi
+
+# ---------------------------------------------------------------------------
+# Xorg desktops (Ubuntu 24.04 and older, Mint, Xubuntu...): x11vnc
+# ---------------------------------------------------------------------------
 if ! command -v x11vnc >/dev/null; then
   echo "Installing x11vnc..."
   apt-get update -qq && apt-get install -y -qq x11vnc >/dev/null

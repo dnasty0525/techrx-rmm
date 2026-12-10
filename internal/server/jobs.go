@@ -410,7 +410,7 @@ Write-Output "VNC password: $pw"
 Write-Output "Use it in Device > Remote access > Open remote screen. Re-run this script to change it."
 if (-not $ok) { exit 1 }`},
 		{Name: "Set up remote screen (Linux desktop)", Category: "Remote Access", Shell: "bash", OS: "linux",
-			Description: "Installs x11vnc (localhost only, reached through the RMM tunnel), sets a random VNC password shown in the job output, and switches GDM from Wayland to Xorg if needed (one reboot). Needs a desktop; for servers use SSH through the tunnel.",
+			Description: "Xorg desktops: installs x11vnc for the browser viewer (random VNC password in the job output). Wayland-only GNOME (Ubuntu 25.10+): enables GNOME Desktop Sharing over RDP for the logged-in user - connect with Remote Desktop via rmm-agent connect -port 3389. Needs a desktop; for servers use SSH.",
 			Body:        linuxRemoteScreenScript},
 		{Name: "Remove x11vnc (Linux)", Category: "Remote Access", Shell: "bash", OS: "linux",
 			Body: `systemctl disable --now x11vnc 2>/dev/null || true
