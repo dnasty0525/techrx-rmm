@@ -411,7 +411,7 @@ Write-Output "Use it in Device > Remote access > Open remote screen. Re-run this
 if (-not $ok) { exit 1 }`},
 		{Name: "Set up remote screen (Linux desktop)", Category: "Remote Access", Shell: "bash", OS: "linux",
 			Description: "Installs x11vnc (localhost only, reached through the RMM tunnel), sets a random VNC password shown in the job output, and switches GDM from Wayland to Xorg if needed (one reboot). Needs a desktop; for servers use SSH through the tunnel.",
-			Body: linuxRemoteScreenScript},
+			Body:        linuxRemoteScreenScript},
 		{Name: "Remove x11vnc (Linux)", Category: "Remote Access", Shell: "bash", OS: "linux",
 			Body: `systemctl disable --now x11vnc 2>/dev/null || true
 rm -f /etc/systemd/system/x11vnc.service /etc/x11vnc.pass
