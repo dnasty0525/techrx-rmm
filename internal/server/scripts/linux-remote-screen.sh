@@ -90,7 +90,19 @@ if gnome_wayland_only; then setup_gnome_rdp; fi
 # ---------------------------------------------------------------------------
 if ! command -v x11vnc >/dev/null; then
   echo "Installing x11vnc..."
-  apt-get update -qq && apt-get install -y -qq x11vnc >/dev/null
+  if ! UPD=$(apt-get update -qq 2>&1) || echo "$UPD" | grep -q "no longer has a Release file"; then
+    if echo "$UPD" | grep -q "no longer has a Release file"; then
+      echo "This Ubuntu release ($(lsb_release -cs 2>/dev/null)) is end-of-life: its packages moved to old-releases.ubuntu.com,"
+      echo "so x11vnc can't be downloaded. Either upgrade the OS (recommended - EOL releases get no security fixes),"
+      echo "or point apt at the archive and run this again:"
+      echo "  sed -i -E 's#http://(archive|security)\.ubuntu\.com#http://old-releases.ubuntu.com#g' /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list"
+      echo "  apt-get update"
+    else
+      echo "apt-get update failed:"; echo "$UPD"
+    fi
+    exit 1
+  fi
+  apt-get install -y -qq x11vnc >/dev/null
 fi
 
 # x11vnc can't capture Wayland sessions; make GDM use Xorg
