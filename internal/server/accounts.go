@@ -204,7 +204,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	var company string
 	s.db.View(func(st *store.State) { company = st.Settings.CompanyName })
-	writeJSON(w, 200, map[string]any{"user": publicUser(u.User), "company": company})
+	writeJSON(w, 200, map[string]any{"user": publicUser(u.User), "company": company, "server_version": Version})
 }
 
 // ---------- users ----------

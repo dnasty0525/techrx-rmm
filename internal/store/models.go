@@ -339,6 +339,7 @@ type Settings struct {
 	AutoInvoice         bool    `json:"auto_invoice"`
 	AutoSendInvoices    bool    `json:"auto_send_invoices"`
 	MetricsIntervalSec  int     `json:"metrics_interval_sec"`
+	AutoUpdateAgents    bool    `json:"auto_update_agents"`
 	ChatEnabled         bool    `json:"chat_enabled"`
 	AIEnabled           bool    `json:"ai_enabled"`
 	AnthropicAPIKey     string  `json:"anthropic_api_key"`

@@ -158,6 +158,7 @@ func cmdRun() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	agent.CleanupOldBinary()
 	log.Printf("rmm-agent %s starting, server %s", agent.Version, cfg.Server)
 	agent.New(cfg).Run(ctx)
 }

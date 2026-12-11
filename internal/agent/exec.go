@@ -192,6 +192,7 @@ func (a *Agent) runJob(parent context.Context, j proto.Job) {
 	timeout := time.Duration(j.TimeoutSec) * time.Second
 	var code int
 	var err error
+	restartAfter := false
 	log.Printf("job #%d (%s) started", j.ID, j.Kind)
 	switch j.Kind {
 	case proto.JobScript:
@@ -230,6 +231,13 @@ func (a *Agent) runJob(parent context.Context, j proto.Job) {
 			fmt.Fprintln(out, "rebooting in 60 seconds as requested by policy")
 			go func() { time.Sleep(60 * time.Second); reboot() }()
 		}
+	case proto.JobUpdateAgent:
+		code, err = a.selfUpdate(ctx, j.Args, out)
+		if err == errAlreadyCurrent {
+			err = nil
+		} else if err == nil {
+			restartAfter = true
+		}
 	case proto.JobReboot:
 		fmt.Fprintln(out, "rebooting in 15 seconds")
 		go func() { time.Sleep(15 * time.Second); reboot() }()
@@ -245,6 +253,10 @@ func (a *Agent) runJob(parent context.Context, j proto.Job) {
 		log.Printf("job #%d: could not report result: %v", j.ID, serr)
 	}
 	log.Printf("job #%d finished (exit %d, err %v)", j.ID, code, err)
+	if restartAfter {
+		time.Sleep(2 * time.Second) // let the result reach the server
+		restartForUpdate()
+	}
 }
 
 func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }

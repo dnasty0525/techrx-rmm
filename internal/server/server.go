@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,6 +48,10 @@ type ctxKey int
 const userKey ctxKey = 1
 
 var roleRank = map[string]int{store.RoleReadOnly: 1, store.RoleTech: 2, store.RoleAdmin: 3}
+
+func init() {
+	mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
 
 func New(cfg Config) (*Server, error) {
 	db, err := store.Open(cfg.DataDir)
@@ -184,6 +189,7 @@ func (s *Server) routes(m *http.ServeMux) {
 
 	a("GET /api/jobs", ro, s.handleListJobs)
 	a("POST /api/jobs", tech, s.handleCreateJobs)
+	a("POST /api/agents/update", tech, s.handleUpdateAgents)
 	a("GET /api/jobs/{id}", ro, s.handleGetJob)
 	a("POST /api/jobs/{id}/cancel", tech, s.handleCancelJob)
 

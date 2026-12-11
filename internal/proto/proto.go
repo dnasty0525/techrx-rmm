@@ -55,6 +55,7 @@ const (
 	JobInventory    = "inventory"
 	JobSecurityScan = "security_scan"
 	JobReboot       = "reboot"
+	JobUpdateAgent  = "update_agent" // Args: file, sha256, version
 )
 
 type Envelope struct {

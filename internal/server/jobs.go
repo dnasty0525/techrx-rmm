@@ -184,6 +184,9 @@ func (s *Server) handleCreateJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	switch in.Kind {
 	case proto.JobScript, proto.JobInstall, proto.JobInventory, proto.JobSecurityScan, proto.JobPatchScan, proto.JobReboot:
+	case proto.JobUpdateAgent:
+		writeErr(w, 400, "use POST /api/agents/update for agent updates")
+		return
 	default:
 		writeErr(w, 400, "unsupported job kind")
 		return

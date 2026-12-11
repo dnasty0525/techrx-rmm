@@ -1,5 +1,5 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/dnasty0525/techrx-rmm/internal/agent.Version=$(VERSION)
+LDFLAGS := -s -w -X github.com/dnasty0525/techrx-rmm/internal/agent.Version=$(VERSION) -X github.com/dnasty0525/techrx-rmm/internal/server.Version=$(VERSION)
 GO := CGO_ENABLED=0 go
 AGENT_TARGETS := windows/amd64 windows/arm64 linux/amd64 linux/arm64 linux/arm darwin/amd64 darwin/arm64
 SERVER_TARGETS := linux/amd64 linux/arm64 windows/amd64

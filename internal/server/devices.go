@@ -35,6 +35,7 @@ type deviceSummary struct {
 	Tags          []string       `json:"tags"`
 	Maintenance   bool           `json:"maintenance"`
 	RebootReq     bool           `json:"reboot_required"`
+	UpdateAvail   bool           `json:"update_available"`
 }
 
 // securityState rolls up local agent findings + integration assets.
@@ -107,7 +108,7 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 				DisplayName: d.DisplayName, OS: d.OS, OSVersion: d.OSVersion, Role: d.Role, Online: d.Online,
 				LastSeen: d.LastSeen, AgentVersion: d.AgentVersion, RemoteIP: d.RemoteIP, Metrics: d.LastMetrics,
 				OpenAlerts: alerts[id], PendingPatch: pending, SecurityState: securityState(d), Tags: d.Tags,
-				Maintenance: d.Maintenance, RebootReq: d.RebootRequired})
+				Maintenance: d.Maintenance, RebootReq: d.RebootRequired, UpdateAvail: s.updateAvailable(d)})
 		}
 	})
 	writeJSON(w, 200, out)
@@ -127,7 +128,7 @@ func (s *Server) handleGetDevice(w http.ResponseWriter, r *http.Request) {
 		if c := st.Clients[d.ClientID]; c != nil {
 			cn = c.Name
 		}
-		out = map[string]any{"device": dc, "client_name": cn, "security_state": securityState(d)}
+		out = map[string]any{"device": dc, "client_name": cn, "security_state": securityState(d), "update_available": s.updateAvailable(d), "latest_agent": Version}
 	})
 	if out == nil {
 		writeErr(w, 404, "not found")
@@ -313,13 +314,19 @@ func (s *Server) handleDeviceAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kinds := map[string]string{"reboot": proto.JobReboot, "inventory": proto.JobInventory,
-		"security_scan": proto.JobSecurityScan, "patch_scan": proto.JobPatchScan}
+		"security_scan": proto.JobSecurityScan, "patch_scan": proto.JobPatchScan, "update_agent": proto.JobUpdateAgent}
 	kind, ok := kinds[in.Action]
 	if !ok {
 		writeErr(w, 400, "unknown action")
 		return
 	}
-	jid, err := s.createJob(userFrom(r).Email, store.Job{DeviceID: id, Kind: kind, TimeoutSec: 1800})
+	var jid int64
+	var err error
+	if kind == proto.JobUpdateAgent {
+		jid, err = s.queueAgentUpdate(userFrom(r).Email, id)
+	} else {
+		jid, err = s.createJob(userFrom(r).Email, store.Job{DeviceID: id, Kind: kind, TimeoutSec: 1800})
+	}
 	if err != nil {
 		writeErr(w, 400, err.Error())
 		return

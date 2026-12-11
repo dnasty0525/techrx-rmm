@@ -102,6 +102,18 @@ function lineChart(points, series, { max = 100, height = 220 } = {}) {
     <div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`;
 }
 
+/* ---------------- installable app (PWA) ---------------- */
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; const a = $('#installapp'); if (!a && state.me) router(); });
+async function installApp(e) {
+  if (e) e.preventDefault();
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => { });
+  installPrompt = null; router();
+}
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
 /* ---------------- layout + router ---------------- */
 const NAV = [
   ['Monitor'], ['dashboard', 'Dashboard'], ['devices', 'Devices'], ['alerts', 'Alerts', 'alerts'],
@@ -111,10 +123,10 @@ const NAV = [
 ];
 let navCounts = {};
 function layout(active) {
-  return `<div class="layout"><aside class="side"><div class="brand"><span class="dot"></span>${esc(state.company || 'RMM')}</div>
+  return `<header class="mbar"><button id="menu" aria-label="Menu">☰</button><b>${esc(state.company || 'RMM')}</b>${navCounts.chats ? `<a href="#/chats" class="badge crit">${navCounts.chats} chat</a>` : ''}${navCounts.alerts ? `<a href="#/alerts" class="badge warn">${navCounts.alerts}</a>` : ''}</header><div class="scrim" id="scrim"></div><div class="layout"><aside class="side" id="side"><div class="brand"><span class="dot"></span>${esc(state.company || 'RMM')}</div>
   <nav class="nav">${NAV.map(n => n.length === 1 ? `<div class="sec">${n[0]}</div>` :
     `<a href="#/${n[0]}" class="${active === n[0] ? 'active' : ''}" data-nav="${n[0]}">${n[1]}${n[2] && navCounts[n[2]] ? `<span class="badge ${n[2] === 'tickets' ? 'warn' : 'crit'}">${navCounts[n[2]]}</span>` : ''}</a>`).join('')}
-  </nav><div style="margin-top:20px;padding:0 10px" class="small muted">${esc(state.me?.email)}<br>${esc(state.me?.role)} · <a href="#" id="logout">Sign out</a></div>
+  </nav><div style="margin-top:20px;padding:0 10px" class="small muted">${esc(state.me?.email)}<br>${esc(state.me?.role)} · <a href="#" id="logout">Sign out</a><br><span class="muted">server ${esc(state.serverVersion || '')}</span>${installPrompt ? '<br><a href="#" id="installapp">📱 Install app</a>' : ''}</div>
   </aside><main class="main" id="main"><div class="empty">Loading…</div></main></div>`;
 }
 async function refreshCounts() {
@@ -135,12 +147,17 @@ async function router() {
   const name = parts[0] || 'dashboard';
   if (name === 'login' || name === 'setup') return routes[name]();
   if (!state.me) {
-    try { const me = await GET('/api/me'); state.me = me.user; state.company = me.company; }
+    try { const me = await GET('/api/me'); state.me = me.user; state.company = me.company; state.serverVersion = me.server_version; }
     catch { const s = await GET('/api/setup').catch(() => ({})); location.hash = s.needs_setup ? '#/setup' : '#/login'; return; }
     try { state.clients = await GET('/api/clients'); } catch { }
   }
   await refreshCounts();
   $('#app').innerHTML = layout(name);
+  const side = $('#side'), scrim = $('#scrim'), toggle = open => { side.classList.toggle('open', open); scrim.classList.toggle('open', open); };
+  $('#menu').onclick = () => toggle(!side.classList.contains('open'));
+  scrim.onclick = () => toggle(false);
+  $$('.nav a').forEach(a => a.addEventListener('click', () => toggle(false)));
+  const inst = $('#installapp'); if (inst) inst.onclick = installApp;
   $('#logout').onclick = async e => { e.preventDefault(); await POST('/api/logout').catch(() => { }); state.me = null; location.hash = '#/login'; };
   const view = routes[name];
   if (!view) { $('#main').innerHTML = '<div class="empty">Not found</div>'; return; }
@@ -270,7 +287,7 @@ function deviceTable(list) {
   return `<div class="tablewrap"><table><tr><th><input type="checkbox" id="selall"></th><th>Device</th><th>Client</th><th>OS</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Alerts</th><th>Updates</th><th>Last seen</th></tr>
   ${list.map(d => `<tr class="click" data-dev="${d.id}"><td onclick="event.stopPropagation()"><input type="checkbox" class="sel" value="${d.id}"></td>
     <td><span class="dotst ${d.online ? 'on' : ''}"></span>${secDot(d.security_state)}<b>${esc(d.display_name || d.hostname)}</b>
-      ${d.maintenance ? '<span class="pill">maintenance</span>' : ''}${d.reboot_required ? '<span class="pill">reboot</span>' : ''}
+      ${d.maintenance ? '<span class="pill">maintenance</span>' : ''}${d.reboot_required ? '<span class="pill">reboot</span>' : ''}${d.update_available ? '<span class="pill" title="newer agent available">update</span>' : ''}
       <div class="small muted">${esc(d.role)} · ${esc(d.remote_ip)} ${(d.tags || []).map(t => `<span class="pill">${esc(t)}</span>`).join('')}</div></td>
     <td class="small">${esc(d.client_name)}</td><td class="small">${esc(d.os_version || d.os)}</td>
     <td style="width:110px">${d.online && d.metrics ? bar(d.metrics.cpu) : '<span class="muted">—</span>'}</td>
@@ -295,10 +312,18 @@ routes.devices = async (id, tab) => {
     bindDeviceTable();
   };
   main().innerHTML = header('Devices', `<input id="fq" placeholder="Search host, IP, tag…"><select id="fclient">${clientOpts(q.get('client'), 'All clients')}</select>
-    ${can('tech') ? '<button id="bulkrun">Run script on selected</button><button id="bulkscan">Scan updates</button>' : ''}
+    ${can('tech') ? '<button id="bulkrun">Run script on selected</button><button id="bulkscan">Scan updates</button><button id="bulkagent">Update agents</button>' : ''}
     <a class="btn" href="/api/reports/devices.csv" target="_blank">Export CSV</a>`) + '<div id="dlist"><div class="empty">Loading…</div></div>';
   $('#fq').oninput = () => render(); $('#fclient').onchange = () => render();
   const br = $('#bulkrun'); if (br) br.onclick = () => { const ids = selectedDevices(); if (!ids.length) return toast('Select devices first', true); runScriptDialog(ids); };
+  const ba = $('#bulkagent'); if (ba) ba.onclick = () => {
+    const ids = selectedDevices();
+    confirmDo(ids.length ? `Update the agent on ${ids.length} selected device(s) to ${state.serverVersion}?` : `Update every outdated agent to ${state.serverVersion}? Online devices update within a minute; offline ones when they reconnect.`, async () => {
+      const r = await POST('/api/agents/update', ids.length ? { device_ids: ids } : { all_outdated: true });
+      toast(`Queued ${r.job_ids.length} agent update(s)` + (r.errors.length ? ` · ${r.errors.length} skipped` : ''));
+      if (r.errors.length) fail(new Error(r.errors.slice(0, 3).join('; ')));
+    });
+  };
   const bs = $('#bulkscan'); if (bs) bs.onclick = async () => { const ids = selectedDevices(); if (!ids.length) return toast('Select devices first', true); const r = await POST('/api/patches/scan', { device_ids: ids }); toast(`Queued ${r.queued} scans`); };
   await render();
   every(20000, () => { if (!$$('.sel:checked').length) render().catch(() => { }); });
@@ -342,7 +367,7 @@ async function showJob(id) {
 }
 
 async function deviceDetail(id, tab) {
-  const { device: d, client_name, security_state } = await GET('/api/devices/' + id);
+  const { device: d, client_name, security_state, update_available, latest_agent } = await GET('/api/devices/' + id);
   const tabs = [['overview', 'Overview'], ['performance', 'Performance'], ['jobs', 'Scripts & jobs'], ['terminal', 'Terminal'], ['remote', 'Remote access'],
     ['patches', 'Updates'], ['security', 'Security'], ['software', 'Software'], ['alerts', 'Alerts'], ['tickets', 'Tickets']];
   const name = d.display_name || d.hostname;
@@ -378,7 +403,7 @@ async function deviceDetail(id, tab) {
         <div>Logged-in user</div><div>${esc(m.logged_user || '—')}</div>
         <div>Uptime</div><div>${m.uptime_sec ? (m.uptime_sec / 86400).toFixed(1) + ' days' : '—'}</div>
         <div>Reboot required</div><div>${d.reboot_required ? '<span class="sev-warning">yes</span>' : 'no'}</div>
-        <div>Public IP</div><div class="mono">${esc(d.remote_ip)}</div><div>Agent</div><div>${esc(d.agent_version)} · enrolled ${dt(d.first_seen)}</div></div></div>
+        <div>Public IP</div><div class="mono">${esc(d.remote_ip)}</div><div>Agent</div><div>${esc(d.agent_version)} · enrolled ${dt(d.first_seen)}${update_available ? ` · <span class="sev-warning">${esc(latest_agent)} available</span> ${can('tech') ? '<button class="sm" id="agentupd">Update agent</button>' : ''}` : ''}</div></div></div>
         <div class="card"><h3>Live resources</h3><div class="kv"><div>CPU</div><div>${bar(m.cpu)}</div><div>Memory</div><div>${bar(m.mem)} <span class="small muted">${((m.mem_total_mb || 0) / 1024).toFixed(1)} GB total</span></div>
         ${(m.disks || []).map(k => `<div>Disk ${esc(k.mount)}</div><div>${bar(k.percent)} <span class="small muted">${d1(k.used_gb)} / ${d1(k.total_gb)} GB</span></div>`).join('')}</div></div>
         <div class="card"><h3>Hardware</h3><div class="kv"><div>OS</div><div>${esc(d.os_version)} (${esc(d.arch)})</div>
@@ -387,6 +412,7 @@ async function deviceDetail(id, tab) {
         <div>MAC addresses</div><div class="mono small">${esc((inv.macs || []).join(', '))}</div>
         ${Object.entries(inv.extra || {}).filter(([, v]) => v).map(([k, v]) => `<div>${esc(k)}</div><div>${esc(v)}</div>`).join('')}</div></div>
         <div class="card"><h3>Notes</h3><div style="white-space:pre-wrap">${esc(d.notes || 'No notes.')}</div></div></div>`;
+      const au = $('#agentupd'); if (au) au.onclick = async () => { try { const r = await POST(`/api/devices/${id}/actions`, { action: 'update_agent' }); showJob(r.job_id); } catch (e) { fail(e); } };
     },
     performance: async () => {
       T.innerHTML = `<div class="row" style="margin-bottom:10px">${['1h', '6h', '24h', '7d', '30d', '90d'].map(r => `<button class="sm rng" data-r="${r}">${r}</button>`).join('')}<span class="grow"></span><span id="upt" class="muted small"></span></div>
@@ -772,7 +798,8 @@ routes.settings = async (tab = 'general') => {
   };
   const V = {
     general: () => settingsForm([['company_name', 'Company name'], ['public_url', 'Public server URL', 'text', 'e.g. https://rmm.yourmsp.com — used in agent install commands, webhooks and the portal'],
-      ['metrics_interval_sec', 'Agent metrics interval (seconds)', 'number'], ['offline_after_sec', 'Mark offline after (seconds of silence)', 'number'], ['ticket_sla_hours', 'Default ticket SLA (hours, normal priority)', 'number']]),
+      ['metrics_interval_sec', 'Agent metrics interval (seconds)', 'number'], ['offline_after_sec', 'Mark offline after (seconds of silence)', 'number'], ['ticket_sla_hours', 'Default ticket SLA (hours, normal priority)', 'number'],
+      ['auto_update_agents', 'Automatically update agents after a server upgrade (25 devices every 5 minutes)', 'checkbox']]),
     notifications: async () => {
       await settingsForm([['alert_emails', 'Alert email recipients', 'text', 'comma separated'], ['alert_webhook_url', 'Chat webhook URL', 'text', 'Slack, Discord, Teams workflow, ntfy… receives {"text": "..."}'],
         ['smtp_host', 'SMTP host'], ['smtp_port', 'SMTP port', 'number', '587 (STARTTLS) or 465 (TLS)'], ['smtp_user', 'SMTP username'], ['smtp_pass', 'SMTP password', 'password'], ['smtp_from', 'From address']]);
@@ -871,8 +898,13 @@ routes.settings = async (tab = 'general') => {
       S.innerHTML = `<div class="tablewrap"><table><tr><th>When</th><th>User</th><th>Action</th><th>Target</th><th>Detail</th><th>IP</th></tr>${a.map(x => `<tr><td class="small muted">${dt(x.ts)}</td><td class="small">${esc(x.user)}</td><td>${esc(x.action)}</td><td class="small">${esc(x.target)}</td><td class="small mono muted">${esc(x.detail)}</td><td class="small mono">${esc(x.ip)}</td></tr>`).join('')}</table></div>`;
     },
     account: () => {
-      S.innerHTML = `<div class="card" style="max-width:480px"><h3>Change password</h3><form id="pw"><label class="f"><span>Current password</span><input name="current" type="password"></label>
+      S.innerHTML = `<div class="card" style="max-width:480px;margin-bottom:14px"><h3>Mobile app</h3>${isStandalone() ? '<p class="small">✓ You\'re using the installed app.</p>' : `
+        <p class="small"><b>iPhone / iPad:</b> open this site in <b>Safari</b> › tap <b>Share</b> › <b>Add to Home Screen</b>.</p>
+        <p class="small"><b>Android:</b> open it in <b>Chrome</b> › menu <b>⋮</b> › <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+        ${installPrompt ? '<button class="primary" id="installapp2">Install on this device</button>' : ''}`}</div>
+        <div class="card" style="max-width:480px"><h3>Change password</h3><form id="pw"><label class="f"><span>Current password</span><input name="current" type="password"></label>
         <label class="f"><span>New password (10+)</span><input name="new" type="password"></label><button class="primary">Update</button></form></div>`;
+      const i2 = $('#installapp2'); if (i2) i2.onclick = installApp;
       $('#pw').onsubmit = async e => { e.preventDefault(); await POST('/api/me/password', formVals(e.target)).then(() => toast('Password changed')).catch(fail); };
     },
   };
@@ -884,7 +916,7 @@ routes.settings = async (tab = 'general') => {
 routes.chats = async (id) => {
   main().innerHTML = header('Live chat', `<select id="cst"><option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option></select>
     ${can('admin') ? '<a class="btn" href="#/settings/chat">Chat & AI settings</a>' : ''}`) +
-    `<div class="grid" style="grid-template-columns:minmax(260px,340px) minmax(0,1fr);align-items:start"><div id="clist" class="tablewrap"></div><div id="cpane"></div></div>`;
+    `<div class="grid chatgrid"><div id="clist" class="tablewrap"></div><div id="cpane"></div></div>`;
   let current = id ? +id : 0, lastId = 0;
   const loadList = async () => {
     const list = await GET('/api/chats?status=' + $('#cst').value);

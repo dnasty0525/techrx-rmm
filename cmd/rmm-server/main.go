@@ -30,6 +30,7 @@ func main() {
 	flag.StringVar(&cfg.AgentDistDir, "agents", "./dist", "directory holding built agent binaries served at /download/agent/")
 	flag.BoolVar(&cfg.InsecureDev, "insecure-dev", false, "allow login cookies over plain HTTP (local testing only)")
 	flag.Parse()
+	log.Printf("rmm-server %s", server.Version)
 
 	s, err := server.New(cfg)
 	if err != nil {
