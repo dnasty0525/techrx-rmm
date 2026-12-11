@@ -132,6 +132,13 @@ PASS=/etc/x11vnc.pass
 LOG=/var/log/x11vnc.log
 log() { echo "$(date '+%d/%m/%Y %H:%M:%S') rmm-x11vnc: $*" >> "$LOG"; }
 
+# true if something on localhost:5900 answers with an RFB banner within 3 s
+alive_vnc() {
+  local b
+  b=$(timeout 3 bash -c 'exec 3<>/dev/tcp/127.0.0.1/5900 && head -c 3 <&3' 2>/dev/null)
+  [ "$b" = "RFB" ]
+}
+
 # newest X server first; prints "<auth file> <pid>"
 pick() {
   ps -C "$XPROCS" -o etimes=,pid=,args= 2>/dev/null | sort -n | while read -r _ pid args; do
@@ -157,10 +164,16 @@ while true; do
     if kill -0 "$VNC" 2>/dev/null; then
       attached=1
       log "attached to display $DISP (X server pid $XPID)"
+      fails=0; n=0
       while kill -0 "$VNC" 2>/dev/null; do        # re-attach if a newer session appears
-        sleep 8
+        sleep 8; n=$((n + 1))
         read -r A2 _ <<<"$(pick)"
         if [ "$A2" != "$AUTH" ]; then log "session changed, re-attaching"; kill "$VNC"; break; fi
+        # every ~30 s make sure x11vnc still answers; it can wedge after a viewer disconnects
+        if [ $((n % 4)) = 0 ]; then
+          if alive_vnc; then fails=0; else fails=$((fails + 1)); fi
+          if [ "$fails" -ge 2 ]; then log "x11vnc stopped answering, restarting it"; kill -9 "$VNC"; break; fi
+        fi
       done
       wait "$VNC" 2>/dev/null
       break
