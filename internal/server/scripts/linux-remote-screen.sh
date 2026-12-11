@@ -149,7 +149,8 @@ while true; do
   attached=0
   for sock in $(ls -1r /tmp/.X11-unix/ 2>/dev/null); do
     DISP=":${sock#X}"
-    x11vnc -display "$DISP" -auth "$AUTH" -forever -shared -noxdamage -repeat -rfbauth "$PASS" \
+    # -noshm: GDM's Xorg refuses MIT-SHM attaches from a root service (BadAccess), which kills x11vnc
+    x11vnc -display "$DISP" -auth "$AUTH" -forever -shared -noxdamage -noshm -repeat -rfbauth "$PASS" \
            -rfbport 5900 -localhost -quiet -o "$LOG" &
     VNC=$!
     sleep 3
