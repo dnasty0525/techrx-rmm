@@ -672,8 +672,11 @@ func (s *Server) handleInstallCommands(w http.ResponseWriter, r *http.Request) {
 			`New-Item -ItemType Directory -Force 'C:\Program Files\RMM Agent' | Out-Null; `+
 			`Invoke-WebRequest '%s/download/agent/rmm-agent-windows-amd64.exe' -OutFile 'C:\Program Files\RMM Agent\rmm-agent.exe'; `+
 			`& 'C:\Program Files\RMM Agent\rmm-agent.exe' install -server '%s' -key '%s'"`, base, base, key),
-		// download to /tmp (no root needed); `install` copies itself into /usr/local/bin as root
-		"linux": fmt.Sprintf(`curl -fsSL %s/download/agent/rmm-agent-linux-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/;s/armv7l/arm/;s/armv6l/arm/') -o /tmp/rmm-agent && `+
+		// download to /tmp (no root needed); `install` copies itself into /usr/local/bin as root.
+		// wget first: it ships with Ubuntu/Debian desktops, where curl often isn't installed
+		// (and the curl snap can't write to the real /tmp).
+		"linux": fmt.Sprintf(`U=%s/download/agent/rmm-agent-linux-$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/;s/armv7l/arm/;s/armv6l/arm/'); `+
+			`{ wget -qO /tmp/rmm-agent "$U" 2>/dev/null || curl -fsSL "$U" -o /tmp/rmm-agent; } && `+
 			`chmod +x /tmp/rmm-agent && sudo /tmp/rmm-agent install -server %s -key %s`, base, base, key),
 		"macos": fmt.Sprintf(`curl -fsSL %s/download/agent/rmm-agent-darwin-$(uname -m | sed 's/x86_64/amd64/') -o /tmp/rmm-agent && `+
 			`chmod +x /tmp/rmm-agent && sudo /tmp/rmm-agent install -server %s -key %s`, base, base, key),
