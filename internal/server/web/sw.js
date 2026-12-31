@@ -1,7 +1,7 @@
 // TechRx RMM service worker: makes the console installable and lets the
 // app shell open offline. Network-first, so updates show immediately; live
 // data (/api, websockets, portal, downloads) is never cached.
-const CACHE = 'rmm-shell-v1';
+const CACHE = 'rmm-shell-v2';
 const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png', '/offline.html'];
 

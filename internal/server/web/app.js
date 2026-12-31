@@ -498,17 +498,17 @@ async function deviceDetail(id, tab) {
       const prods = (d.security && d.security.products) || [];
       const ints = Object.values(d.integrations || {});
       T.innerHTML = `<div class="card"><h3>Detected on the device (agent hooks) · ${d.security ? 'checked ' + ago(d.security.collected) : 'not yet reported'}</h3>
-        <table><tr><th>Category</th><th>Product</th><th>Enabled</th><th>Up to date</th><th>Detail</th></tr>${prods.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.name)}</td>
+        <div class="scrollx"><table><tr><th>Category</th><th>Product</th><th>Enabled</th><th>Up to date</th><th>Detail</th></tr>${prods.map(p => `<tr><td>${esc(p.category)}</td><td>${esc(p.name)}</td>
         <td>${p.enabled ? '<span class="sev-ok">yes</span>' : '<span class="sev-critical">no</span>'}</td><td>${p.up_to_date == null ? '—' : p.up_to_date ? '<span class="sev-ok">yes</span>' : '<span class="sev-warning">no</span>'}</td>
-        <td class="small muted">${esc(p.detail)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing reported</td></tr>'}</table></div>
-        <div class="card" style="margin-top:14px"><h3>From integrations (vendor APIs / webhooks)</h3><table><tr><th>Provider</th><th>Category</th><th>Asset</th><th>Status</th><th>Detail</th><th>Last seen</th><th></th></tr>
+        <td class="small muted">${esc(p.detail)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing reported</td></tr>'}</table></div></div>
+        <div class="card" style="margin-top:14px"><h3>From integrations (vendor APIs / webhooks)</h3><div class="scrollx"><table><tr><th>Provider</th><th>Category</th><th>Asset</th><th>Status</th><th>Detail</th><th>Last seen</th><th></th></tr>
         ${ints.map(a => `<tr><td>${esc(a.provider)}</td><td>${esc(a.category)}</td><td>${esc(a.name)}</td><td>${sevBadge(a.status)}</td><td class="small">${esc(a.detail)}</td><td class="small muted">${ago(a.last_seen)}</td>
-          <td>${can('tech') && a.external_id ? `<button class="sm ia" data-int="${a.integration_id}" data-ext="${esc(a.external_id)}">Actions</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No integration data matched to this device. Add integrations under Integrations.</td></tr>'}</table></div>`;
+          <td>${can('tech') && a.external_id ? `<button class="sm ia" data-int="${a.integration_id}" data-ext="${esc(a.external_id)}">Actions</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No integration data matched to this device. Add integrations under Integrations.</td></tr>'}</table></div></div>`;
       $$('.ia').forEach(b => (b.onclick = () => integrationActionDialog(+b.dataset.int, b.dataset.ext)));
     },
     software: () => {
       const sw = (d.inventory && d.inventory.software) || [];
-      T.innerHTML = `<div class="row" style="margin-bottom:10px"><input id="swq" placeholder="Filter ${sw.length} applications…" style="width:320px"></div><div class="tablewrap"><table id="swt"></table></div>`;
+      T.innerHTML = `<div class="row" style="margin-bottom:10px"><input id="swq" placeholder="Filter ${sw.length} applications…" class="filter"></div><div class="tablewrap"><table id="swt"></table></div>`;
       const draw = () => { const q = $('#swq').value.toLowerCase(); $('#swt').innerHTML = '<tr><th>Name</th><th>Version</th><th>Publisher</th></tr>' + sw.filter(s => !q || (s.name + s.publisher).toLowerCase().includes(q)).slice(0, 1000).map(s => `<tr><td>${esc(s.name)}</td><td class="mono small">${esc(s.version)}</td><td class="small muted">${esc(s.publisher)}</td></tr>`).join(''); };
       $('#swq').oninput = draw; draw();
     },
@@ -585,9 +585,9 @@ async function ticketDetail(id) {
   const [{ ticket: t, comments, time }, users] = await Promise.all([GET('/api/tickets/' + id), loadUsers()]);
   const mins = time.reduce((a, x) => a + x.entry.minutes, 0);
   main().innerHTML = header(`#${t.id} ${esc(t.subject)}`, '', `<a href="#/tickets">Tickets</a> › ${esc(t.client_name)}`) + `
-  <div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(260px,1fr)">
-    <div><div class="comment"><div class="meta">${esc(t.requester_name || t.source)} ${t.requester_email ? '&lt;' + esc(t.requester_email) + '&gt;' : ''} · ${dt(t.created)}</div><div style="white-space:pre-wrap">${esc(t.body || '(no description)')}</div></div>
-      ${comments.map(c => `<div class="comment ${c.internal ? 'internal' : ''}"><div class="meta">${esc(c.author)} · ${dt(c.created)}${c.internal ? ' · internal note' : ''}</div><div style="white-space:pre-wrap">${esc(c.body)}</div></div>`).join('')}
+  <div class="grid tgrid">
+    <div><div class="comment"><div class="meta">${esc(t.requester_name || t.source)} ${t.requester_email ? '&lt;' + esc(t.requester_email) + '&gt;' : ''} · ${dt(t.created)}</div><div class="cbody">${esc(t.body || '(no description)')}</div></div>
+      ${comments.map(c => `<div class="comment ${c.internal ? 'internal' : ''}"><div class="meta">${esc(c.author)} · ${dt(c.created)}${c.internal ? ' · internal note' : ''}</div><div class="cbody">${esc(c.body)}</div></div>`).join('')}
       ${can('tech') ? `<div class="card" style="margin-top:14px"><textarea id="cbody" placeholder="Write a reply or note…" style="font-family:inherit;min-height:100px"></textarea>
         <div class="row" style="margin-top:8px"><label class="chk"><input type="checkbox" id="cint" checked> Internal note</label><span class="grow"></span>
         <button class="primary" id="csend">Add</button></div><div class="small muted">Uncheck “internal” to email the requester.</div></div>` : ''}</div>
@@ -652,7 +652,7 @@ routes.scripts = async () => {
   const [scripts, jobs] = await Promise.all([GET('/api/scripts'), GET('/api/jobs?limit=100')]);
   main().innerHTML = header('Scripts & jobs', can('tech') ? '<button class="primary" id="snew">New script</button><button id="srun">Run on a client</button>' : '') + `
     <div class="grid g2"><div><h3 class="muted small">SCRIPT LIBRARY</h3><div class="tablewrap"><table><tr><th>Name</th><th>OS</th><th>Shell</th><th></th></tr>
-    ${scripts.map(s => `<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.category)}${s.builtin ? ' · built-in' : ''} ${esc(s.description)}</div></td><td>${esc(s.os)}</td><td>${esc(s.shell)}</td>
+    ${scripts.map(s => `<tr><td><b>${esc(s.name)}</b><div class="small muted">${esc(s.category)}${s.builtin ? ' · built-in' : ''}</div>${s.description ? `<div class="small muted desc">${esc(s.description)}</div>` : ''}</td><td>${esc(s.os)}</td><td>${esc(s.shell)}</td>
       <td style="white-space:nowrap">${can('tech') ? `<button class="sm" data-se="${s.id}">Edit</button>` : ''}</td></tr>`).join('')}</table></div></div>
     <div><h3 class="muted small">RECENT JOBS</h3><div class="tablewrap"><table><tr><th>#</th><th>Device</th><th>Kind</th><th>Status</th><th>When</th></tr>
     ${jobs.map(j => `<tr class="click" data-job="${j.id}"><td class="mono">${j.id}</td><td><a href="#/devices/${j.device_id}" onclick="event.stopPropagation()">#${j.device_id}</a></td><td>${esc(j.kind)}</td><td>${statusTxt(j.status)}</td><td class="small muted">${ago(j.created)}</td></tr>`).join('') || '<tr><td class="muted" colspan="5">No jobs yet</td></tr>'}</table></div></div></div>`;
@@ -742,11 +742,11 @@ routes.billing = async () => {
   const month = new Date().toISOString().slice(0, 7);
   const [usage, invoices, plans] = await Promise.all([GET('/api/usage?month=' + month), GET('/api/invoices'), GET('/api/plans')]);
   main().innerHTML = header('Billing', can('admin') ? `<input type="month" id="gm" value="${new Date(Date.now() - 20 * 86400e3).toISOString().slice(0, 7)}"><button class="primary" id="gen">Generate invoices</button>` : '') + `
-    <div class="grid g2"><div class="card"><h3>Usage this month (${month})</h3><table><tr><th>Client</th><th>Plan</th><th>Workstations</th><th>Servers</th><th>Hours</th><th>Estimate</th></tr>
-      ${usage.map(u => `<tr><td><a href="#/clients/${u.client_id}">${esc(u.client_name)}</a></td><td class="small">${esc(u.plan_name || '—')}</td><td>${u.peak_workstations}</td><td>${u.peak_servers}</td><td>${u.uninvoiced_hours}</td><td class="mono">${money(u.estimate)}</td></tr>`).join('') || '<tr><td class="muted">No clients</td></tr>'}</table>
+    <div class="grid g2"><div class="card"><h3>Usage this month (${month})</h3><div class="scrollx"><table><tr><th>Client</th><th>Plan</th><th>Workstations</th><th>Servers</th><th>Hours</th><th>Estimate</th></tr>
+      ${usage.map(u => `<tr><td><a href="#/clients/${u.client_id}">${esc(u.client_name)}</a></td><td class="small">${esc(u.plan_name || '—')}</td><td>${u.peak_workstations}</td><td>${u.peak_servers}</td><td>${u.uninvoiced_hours}</td><td class="mono">${money(u.estimate)}</td></tr>`).join('') || '<tr><td class="muted">No clients</td></tr>'}</table></div>
       <p class="small muted">Device counts are the peak number of billable devices seen on any day in the month. Labor = billable ticket time not yet invoiced, minus hours included in the plan.</p></div>
-    <div class="card"><h3>Plans</h3><table><tr><th>Plan</th><th>Base</th><th>/ws</th><th>/server</th><th>/hour</th><th>Incl. h</th><th></th></tr>
-      ${plans.map(p => `<tr><td>${esc(p.name)}</td><td>${money(p.base_monthly)}</td><td>${money(p.per_workstation)}</td><td>${money(p.per_server)}</td><td>${money(p.hourly_rate)}</td><td>${p.included_hours}</td><td>${can('admin') ? `<button class="sm" data-pe="${p.id}">Edit</button>` : ''}</td></tr>`).join('')}</table>
+    <div class="card"><h3>Plans</h3><div class="scrollx"><table><tr><th>Plan</th><th>Base</th><th>/ws</th><th>/server</th><th>/hour</th><th>Incl. h</th><th></th></tr>
+      ${plans.map(p => `<tr><td>${esc(p.name)}</td><td>${money(p.base_monthly)}</td><td>${money(p.per_workstation)}</td><td>${money(p.per_server)}</td><td>${money(p.hourly_rate)}</td><td>${p.included_hours}</td><td>${can('admin') ? `<button class="sm" data-pe="${p.id}">Edit</button>` : ''}</td></tr>`).join('')}</table></div>
       ${can('admin') ? '<button class="sm" id="pnew" style="margin-top:10px">Add plan</button>' : ''}</div></div>
     <h3 class="muted small" style="margin-top:22px">INVOICES</h3>${invoices.length ? `<div class="tablewrap"><table><tr><th>Number</th><th>Client</th><th>Period</th><th>Total</th><th>Status</th><th>Via</th><th></th></tr>
     ${invoices.map(i => `<tr><td class="mono">${esc(i.number)}</td><td>${esc(i.client_name)}</td><td class="small">${esc(i.period_start)} → ${esc(i.period_end)}</td><td class="mono">${money(i.total)} ${esc(i.currency)}</td>
